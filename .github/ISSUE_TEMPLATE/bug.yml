@@ -1,0 +1,32 @@
+name: Report a problem
+description: A document is read wrongly, refused without reason, or the library raises.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please attach no real e-invoice and paste no real names, companies, IBANs, amounts or identifiers. An invented document that shows the problem is best.
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happens?
+      description: The result or the refusal and its reason.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen?
+      description: Which business term of the standard is affected, and where the syntax binding says so.
+    validations:
+      required: true
+  - type: textarea
+    id: document
+    attributes:
+      label: An invented document
+      description: The smallest XML that shows it, with invented data.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: einvoice-parser (tag or commit), Python, pypdf.

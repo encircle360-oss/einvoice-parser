@@ -1,0 +1,50 @@
+name: Tests
+
+# The tests with the coverage gate on the Python version of Frappe 16, once with the pypdf of
+# requirements-dev.txt and once with the lowest pypdf pyproject.toml accepts, the version Frappe 16 pins.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python }}, pypdf ${{ matrix.pypdf }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.14']
+        pypdf: ['pinned', '6.21.4']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install the test tools
+        env:
+          PYPDF: ${{ matrix.pypdf }}
+        run: |
+          python -m pip install -r requirements-dev.txt
+          if [ "$PYPDF" != "pinned" ]; then python -m pip install "pypdf==$PYPDF"; fi
+
+      - name: Build and install the package
+        run: python -m pip install --no-deps .
+
+      - name: Run the tests with coverage
+        run: python -m pytest --cov --cov-report=term-missing

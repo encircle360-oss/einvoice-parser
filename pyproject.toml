@@ -1,0 +1,84 @@
+[project]
+name = "einvoice-parser"
+authors = [{ name = "encircle360 GmbH", email = "oss@encircle360.com" }]
+description = "Reads e-invoices (UN/CEFACT CII and UBL, as XML or embedded in a PDF) into exact data, with findings for imperfect documents and a stable reason for everything it refuses"
+requires-python = ">=3.14"
+readme = "README.md"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+dynamic = ["version"]
+keywords = ["e-invoice", "EN 16931", "XRechnung", "ZUGFeRD", "Factur-X", "UBL", "CII"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Office/Business :: Financial :: Accounting",
+    "Typing :: Typed",
+]
+# A library resolves beside the pins of the application that installs it (Frappe 16 pins pypdf exactly), so the
+# dependencies are ranges here and exact pins in requirements-dev.txt; the CI tests both ends of the pypdf range.
+# cryptography is what pypdf decrypts an AES-encrypted PDF with (a PDF with an owner password only).
+dependencies = ["pypdf>=6.21.4,<8", "cryptography>=50.0.0"]
+
+[project.urls]
+Homepage = "https://github.com/encircle360-oss/einvoice-parser"
+Repository = "https://github.com/encircle360-oss/einvoice-parser.git"
+"Bug Reports" = "https://github.com/encircle360-oss/einvoice-parser/issues"
+
+[build-system]
+requires = ["flit_core >=3.12,<5"]
+build-backend = "flit_core.buildapi"
+
+[tool.flit.module]
+name = "einvoice_parser"
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+
+[tool.ruff.lint]
+select = [
+    "F",   # pyflakes
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "I",   # import order
+    "UP",  # modern syntax
+    "B",   # bugbear
+    "RUF", # ruff's own rules
+    "S",   # bandit security checks
+    "SIM", # simplifications
+    "C4",  # comprehensions
+    "T20", # no print statements in library code
+]
+ignore = [
+    "E101", # indentation contains mixed spaces and tabs (the family's projects indent with tabs)
+    "W191", # indentation contains tabs
+    "E501", # line length is enforced by the formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S105", "S106"] # assert is fine in tests, and their passwords are invented
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "tab"
+docstring-code-format = true
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+files = ["einvoice_parser", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+
+[tool.coverage.run]
+source = ["einvoice_parser"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true

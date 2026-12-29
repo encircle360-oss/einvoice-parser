@@ -1,0 +1,15 @@
+name: Propose a feature
+description: A format, a profile or a business term is missing.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem should be solved?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Which format or business term, and which specification describes it?

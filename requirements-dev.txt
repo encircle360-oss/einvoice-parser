@@ -1,0 +1,11 @@
+coverage==7.18.0
+# What pypdf decrypts an AES-encrypted PDF with; pyproject.toml asks for it as a range.
+cryptography==51.0.1
+mypy==2.5.0
+pre-commit==4.7.0
+# The PDF library; pyproject.toml asks for >=6.21.4,<8 and the CI also tests 6.21.4, the version Frappe 16 pins.
+pypdf==7.2.0
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
+zizmor==1.33.1

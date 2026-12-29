@@ -1,0 +1,87 @@
+<div align="center">
+
+# einvoice-parser
+
+**Reads e-invoices into exact data: UN/CEFACT CII and UBL, as XML or embedded in a PDF, with findings for an imperfect document and a stable reason for everything it refuses.**
+
+Part of [ERP-Germany](https://github.com/encircle360-oss/erp-germany), the free ERP for German companies, built on ERPNext.
+
+[![Tests](https://github.com/encircle360-oss/einvoice-parser/actions/workflows/tests.yml/badge.svg)](https://github.com/encircle360-oss/einvoice-parser/actions/workflows/tests.yml)
+[![Linters](https://github.com/encircle360-oss/einvoice-parser/actions/workflows/linters.yml/badge.svg)](https://github.com/encircle360-oss/einvoice-parser/actions/workflows/linters.yml)
+[![Security](https://github.com/encircle360-oss/einvoice-parser/actions/workflows/security.yml/badge.svg)](https://github.com/encircle360-oss/einvoice-parser/actions/workflows/security.yml)
+[![Last commit](https://img.shields.io/github/last-commit/encircle360-oss/einvoice-parser?label=Last%20commit)](https://github.com/encircle360-oss/einvoice-parser/commits/main)
+[![License](https://img.shields.io/github/license/encircle360-oss/einvoice-parser?label=License)](LICENSE)
+[![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB)](https://www.python.org/)
+[![Matrix](https://img.shields.io/badge/Matrix-Join%20Chat-0dbd8b?logo=matrix&logoColor=white)](https://matrix.to/#/#oss:encircle360.com)
+
+[Status](#status) · [Installation](#installation) · [Documentation](#documentation) · [Contributing](#contributing-and-community) · [Deutsch](README.de.md)
+
+</div>
+
+> **Status: in development.** The library is being built in its first pull requests; nothing is released yet. [More on the status](#status)
+
+## What it does
+
+einvoice-parser is a plain Python library without a framework. It takes the bytes of a file, an e-invoice as XML or a PDF that carries one, and answers either the read document or a refusal with a stable reason code. It never raises on its input and never touches the network or the file system.
+
+It is the one e-invoice reader of the apps of ERP-Germany: Bankbote shows the data of an e-invoice beside a bank booking, and the documents pack of Automatisierungsbote compares an e-invoice with a reading of the printed document. The library replaces the reader each of them carries today.
+
+The name of the library names no standard on purpose: each format is a module of its own, registered in one place, so that a further format is a new module and not a change of the others.
+
+## Status
+
+In development. The repository has its scaffold: the package, the tests with a gate of 100 % line and branch coverage, linting with ruff and mypy in strict mode, and the security checks of the CI. The reader itself comes in the next pull requests.
+
+## Requirements
+
+- Python 3.14
+
+## Installation
+
+There is no release yet. Once there is one, the library is installed from the repository at a tag:
+
+```sh
+pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@<tag>"
+```
+
+## What it deliberately does not do
+
+- **No writing.** It reads e-invoices; it does not create or change them.
+- **No validation service.** It does not check a document against the schemas or the Schematron rules of a standard; it reads what is there and reports what keeps the data from being complete.
+- **No network and no file system.** It takes bytes and returns data; it opens no file, fetches no schema and resolves no entity.
+
+## Dependencies
+
+- **pypdf**, the PDF library both readers it replaces already use, to find the XML a PDF carries. Asked for as `>=6.21.4,<8`, so that it resolves beside the exact pin of Frappe 16.
+- **cryptography**, with which pypdf opens a PDF encrypted with AES whose user password is empty (a PDF that only restricts printing or copying). Frappe installs it anyway.
+
+The XML is parsed with expat from the standard library.
+
+## Documentation
+
+- [Changelog](CHANGELOG.md)
+- [Disclaimer](docs/disclaimer.md)
+
+## Contributing and community
+
+Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and, for coding agents, [AGENTS.md](AGENTS.md). Security issues go through [SECURITY.md](SECURITY.md), not a public issue.
+
+For questions and exchange with maintainers and users there is the Matrix room [#oss:encircle360.com](https://matrix.to/#/#oss:encircle360.com).
+
+Who uses the projects is listed at ERP-Germany under [Used by](https://github.com/encircle360-oss/erp-germany/blob/main/ADOPTERS.md).
+
+## Support and professional services
+
+- **Issues:** [problems and wishes](https://github.com/encircle360-oss/einvoice-parser/issues)
+- **Matrix:** [#oss:encircle360.com](https://matrix.to/#/#oss:encircle360.com)
+- **Professional support** for introduction, operation and integration: **hello@encircle360.com**
+
+## Disclaimer
+
+einvoice-parser comes without any warranty and, as far as the law allows, without liability (sections 15 and 16 of the [licence](LICENSE)). It is software, not legal or tax advice. Whoever uses the data it reads remains responsible for what they do with it, for every booking and every payment. What that means in detail is in the [disclaimer](docs/disclaimer.md).
+
+## Licence
+
+einvoice-parser is free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later), by encircle360 GmbH and all contributors.
+
+Introduction, operation and support: [encircle360.com](https://encircle360.com/?ref=einvoice-parser)
