@@ -1,0 +1,70 @@
+# Interface
+
+[Deutsch](../de/interface.md)
+
+This page describes what a consumer of the library calls and what it gets back. Everything named here is exported by the package `einvoice_parser`.
+
+## Reading
+
+`read(content)` takes the bytes of a file and answers one of two things:
+
+- a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"`), the `attachment` it was read from (`""` for an XML file) and its `findings`;
+- a `Refusal`: a `reason` (a `Reason`) and what was `found` instead.
+
+It never raises on its input, whatever it is, and it touches neither the network nor the file system.
+
+```python
+import einvoice_parser
+
+result = einvoice_parser.read(content)
+if isinstance(result, einvoice_parser.Refusal):
+	print(result.reason, result.found)
+elif result.findings:
+	...  # a strict consumer stops here, a tolerant one reads on
+else:
+	print(result.document.number, result.document.totals.gross)
+```
+
+`attached_names(content)` answers the file names of the additional documents an XML e-invoice says it is sent with (BT-125), and an empty tuple for what is no e-invoice. It never raises either.
+
+## Refusals
+
+A refusal means there is no document to read. The values of `Reason` are stable; a consumer may store and compare them.
+
+| Reason | When | `found` |
+|---|---|---|
+| `too_large` | more than `MAX_BYTES` (10 MiB), or not `bytes` or `bytearray` at all | the size, or the type |
+| `not_xml` | no well-formed XML | the error of the parser |
+| `doctype` | an XML document with a DOCTYPE | the name the DOCTYPE declares |
+| `too_deep` | elements nested deeper than `MAX_DEPTH` (256) | the limit |
+| `not_an_einvoice` | well-formed XML whose root no registered format knows | the root as `{namespace}name` |
+| `unsupported_format` | a format the library recognises but does not read | the format and its root |
+
+The root is recognised by its full namespace, not by its local name alone: `<Invoice xmlns="urn:example:other"/>` is no e-invoice.
+
+## Findings
+
+A reading may carry findings: what keeps its data from being complete. The data is there all the same; a value that could not be read is `None`. A strict consumer refuses a reading with findings, a tolerant consumer reads on. Each `Finding` has a `code` (a `FindingCode`), `where` it is in the data and the `value` the document gives there.
+
+| Code | When |
+|---|---|
+| `incomplete` | the document has neither a number nor a gross amount |
+| `unreadable_amount` | an amount, quantity or rate is no finite decimal number, or has more than 40 places before or after its point |
+| `too_many_lines` | more than `MAX_LINES` (1,000) lines; all of them are read |
+| `reduced_profile` | the document declares a profile below EN 16931 (MINIMUM or BASIC WL) |
+
+## The data
+
+`Document` is a tree of frozen dataclasses, the same for every format (`einvoice_parser/model.py`). Texts have their whitespace collapsed and are `""` when the document does not carry them; amounts, quantities and rates are exact `Decimal` values with the places the document gives; dates are `datetime.date`; a party the document does not name is `None`. Codes are kept raw: the document type code of UNTDID 1001, the VAT category of UNTDID 5305, the unit of UN/ECE Recommendation 20 and the payment means of UNTDID 4461, unknown codes included.
+
+## Format and profile
+
+`Reading.format` says what the document is: its `syntax`, the local name of its `root`, the `specification` identifier it declares and the `profile` the library recognises in it (`en16931`, `xrechnung`, `xrechnung-extension`, `peppol-bis-billing-3`, `basic`, `extended`, `basic-wl`, `minimum`, or `""` for one it does not know). Every profile is read the same way.
+
+## A further format
+
+Each format is a module of `einvoice_parser/formats/` with a `FormatModule` named `FORMAT`: its syntax, a label, the qualified roots it recognises and its `read` function. It is registered in `einvoice_parser/formats/__init__.py` by adding it to `REGISTRY`; nothing else changes. A format without a `read` function is recognised and refused with `unsupported_format` and its label; ZUGFeRD 1.0 (namespace `urn:ferd:CrossIndustryDocument:invoice:1p0`) is registered this way.
+
+## Safety
+
+XML is parsed with expat from the standard library. A DOCTYPE is refused as soon as it starts, so no entity, internal or external, is ever declared, expanded or fetched; every encoding expat knows is parsed, so a DOCTYPE in UTF-16 is refused as well.

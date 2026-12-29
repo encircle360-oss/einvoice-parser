@@ -8,4 +8,5 @@ Alle nennenswerten Änderungen an einvoice-parser stehen in dieser Datei. Das Fo
 
 ### Hinzugefügt
 
+- Die Schnittstelle `read(content)`, die mit einer `Reading` (das `Document`, sein Format und Profil, sein Container und seine Befunde) oder einer `Refusal` mit festem Grund und dem Gefundenen antwortet, bei keiner Eingabe eine Ausnahme wirft und weder auf das Netz noch auf das Dateisystem zugreift, und `attached_names(content)` ([Schnittstelle](docs/de/interface.md)). XML liest expat; eine DOCTYPE, Verschachtelung tiefer als 256 Elemente und Eingaben über 10 MiB werden abgelehnt. Ein Dokument ohne Nummer und Bruttobetrag, ein Betrag, der keine Zahl ist, mehr als 1.000 Positionen und ein Profil unterhalb von EN 16931 sind Befunde neben den Daten. Formate sind Module, die an einer Stelle registriert werden; ZUGFeRD 1.0 wird erkannt und mit Namen abgelehnt.
 - Das Gerüst der Bibliothek: das Paket `einvoice_parser`, die Tests mit einer Schwelle von 100 % Zeilen- und Zweigabdeckung unter Python 3.14, die Prüfung mit ruff und mypy im strengen Modus und die Sicherheitsprüfungen der CI (Suche nach Geheimnissen, Prüfung der Workflows, Prüfung der Abhängigkeiten, CodeQL).

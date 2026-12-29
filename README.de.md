@@ -30,7 +30,7 @@ Der Name der Bibliothek nennt mit Absicht keinen Standard: Jedes Format ist ein 
 
 ## Stand
 
-In Entwicklung. Das Repository hat sein Gerüst: das Paket, die Tests mit einer Schwelle von 100 % Zeilen- und Zweigabdeckung, die Prüfung mit ruff und mypy im strengen Modus und die Sicherheitsprüfungen der CI. Der Leser selbst kommt in den nächsten Pull Requests.
+In Entwicklung. Was es gibt: die Schnittstelle `read` mit ihren festen Gründen und Befunden, das Datenmodell, das gehärtete Lesen von XML und das Verzeichnis der Formate, in dem ZUGFeRD 1.0 erkannt und mit Namen abgelehnt wird. Die Formate, die gelesen werden, kommen in den nächsten Pull Requests. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
 
 ## Voraussetzungen
 
@@ -43,6 +43,22 @@ Es gibt noch kein Release. Sobald es eines gibt, wird die Bibliothek aus dem Rep
 ```sh
 pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@<tag>"
 ```
+
+## Verwendung
+
+```python
+import einvoice_parser
+
+result = einvoice_parser.read(content)  # die Bytes einer Datei
+if isinstance(result, einvoice_parser.Refusal):
+	print(result.reason, result.found)  # etwa "not_an_einvoice" und die gefundene Wurzel
+elif result.findings:
+	...  # ein strenger Nutzer hört hier auf, ein toleranter liest weiter
+else:
+	print(result.document.number, result.document.totals.gross)
+```
+
+Was `read` antwortet, jeder Grund und jeder Befund steht unter [Schnittstelle](docs/de/interface.md).
 
 ## Was es bewusst nicht tut
 
@@ -59,6 +75,7 @@ Das XML liest expat aus der Standardbibliothek.
 
 ## Dokumentation
 
+- [Schnittstelle](docs/de/interface.md)
 - [Änderungen](CHANGELOG.de.md)
 - [Haftungsausschluss](docs/haftungsausschluss.md)
 

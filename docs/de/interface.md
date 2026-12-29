@@ -1,0 +1,70 @@
+# Schnittstelle
+
+[English](../en/interface.md)
+
+Diese Seite beschreibt, was ein Nutzer der Bibliothek aufruft und was er zurückbekommt. Alles, was hier genannt ist, exportiert das Paket `einvoice_parser`.
+
+## Lesen
+
+`read(content)` nimmt die Bytes einer Datei und antwortet mit einem von zwei Dingen:
+
+- einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"`), die `attachment`, aus der es gelesen wurde (`""` bei einer XML-Datei), und seine `findings` (Befunde);
+- einer `Refusal` (Ablehnung): ein `reason` (ein `Reason`) und was stattdessen gefunden wurde (`found`).
+
+Es wirft bei keiner Eingabe eine Ausnahme, was immer sie ist, und greift weder auf das Netz noch auf das Dateisystem zu.
+
+```python
+import einvoice_parser
+
+result = einvoice_parser.read(content)
+if isinstance(result, einvoice_parser.Refusal):
+	print(result.reason, result.found)
+elif result.findings:
+	...  # ein strenger Nutzer hört hier auf, ein toleranter liest weiter
+else:
+	print(result.document.number, result.document.totals.gross)
+```
+
+`attached_names(content)` antwortet mit den Dateinamen der zusätzlichen Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird (BT-125), und mit einem leeren Tupel für alles, was keine E-Rechnung ist. Auch sie wirft nie.
+
+## Ablehnungen
+
+Eine Ablehnung heißt, dass es kein Dokument zu lesen gibt. Die Werte von `Reason` sind fest; ein Nutzer darf sie speichern und vergleichen.
+
+| Grund | Wann | `found` |
+|---|---|---|
+| `too_large` | mehr als `MAX_BYTES` (10 MiB), oder gar nicht `bytes` oder `bytearray` | die Größe oder der Typ |
+| `not_xml` | kein wohlgeformtes XML | der Fehler des Parsers |
+| `doctype` | ein XML-Dokument mit DOCTYPE | der Name, den die DOCTYPE erklärt |
+| `too_deep` | Elemente tiefer verschachtelt als `MAX_DEPTH` (256) | die Grenze |
+| `not_an_einvoice` | wohlgeformtes XML, dessen Wurzel kein registriertes Format kennt | die Wurzel als `{Namensraum}Name` |
+| `unsupported_format` | ein Format, das die Bibliothek erkennt, aber nicht liest | das Format und seine Wurzel |
+
+Die Wurzel wird an ihrem vollen Namensraum erkannt, nicht allein an ihrem lokalen Namen: `<Invoice xmlns="urn:example:other"/>` ist keine E-Rechnung.
+
+## Befunde
+
+Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten sind trotzdem da; ein Wert, der nicht gelesen werden konnte, ist `None`. Ein strenger Nutzer lehnt eine Lesung mit Befunden ab, ein toleranter liest weiter. Jeder `Finding` hat einen `code` (ein `FindingCode`), die Stelle in den Daten (`where`) und den Wert, den das Dokument dort angibt (`value`).
+
+| Code | Wann |
+|---|---|
+| `incomplete` | das Dokument hat weder eine Nummer noch einen Bruttobetrag |
+| `unreadable_amount` | ein Betrag, eine Menge oder ein Satz ist keine endliche Dezimalzahl oder hat mehr als 40 Stellen vor oder nach dem Komma |
+| `too_many_lines` | mehr als `MAX_LINES` (1.000) Positionen; alle werden gelesen |
+| `reduced_profile` | das Dokument erklärt ein Profil unterhalb von EN 16931 (MINIMUM oder BASIC WL) |
+
+## Die Daten
+
+`Document` ist ein Baum unveränderlicher Dataclasses, für jedes Format derselbe (`einvoice_parser/model.py`). Texte haben zusammengefassten Leerraum und sind `""`, wenn das Dokument sie nicht trägt; Beträge, Mengen und Sätze sind exakte `Decimal`-Werte mit den Stellen, die das Dokument angibt; Daten sind `datetime.date`; eine Partei, die das Dokument nicht nennt, ist `None`. Codes bleiben roh: der Dokumentart-Code nach UNTDID 1001, die Steuerkategorie nach UNTDID 5305, die Einheit nach UN/ECE Recommendation 20 und das Zahlungsmittel nach UNTDID 4461, unbekannte Codes eingeschlossen.
+
+## Format und Profil
+
+`Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt (`specification`), und das Profil, das die Bibliothek darin erkennt (`profile`: `en16931`, `xrechnung`, `xrechnung-extension`, `peppol-bis-billing-3`, `basic`, `extended`, `basic-wl`, `minimum` oder `""` für ein unbekanntes). Jedes Profil wird gleich gelesen.
+
+## Ein weiteres Format
+
+Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule` namens `FORMAT`: seine Syntax, eine Bezeichnung, die qualifizierten Wurzeln, die es erkennt, und seine Funktion `read`. Registriert wird es in `einvoice_parser/formats/__init__.py`, indem es in `REGISTRY` aufgenommen wird; sonst ändert sich nichts. Ein Format ohne Funktion `read` wird erkannt und mit `unsupported_format` und seiner Bezeichnung abgelehnt; ZUGFeRD 1.0 (Namensraum `urn:ferd:CrossIndustryDocument:invoice:1p0`) ist so registriert.
+
+## Sicherheit
+
+XML liest expat aus der Standardbibliothek. Eine DOCTYPE wird abgelehnt, sobald sie beginnt, sodass keine Entität, weder interne noch externe, je erklärt, aufgelöst oder geladen wird; jede Kodierung, die expat kennt, wird gelesen, sodass auch eine DOCTYPE in UTF-16 abgelehnt wird.
