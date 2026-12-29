@@ -6,9 +6,9 @@ Diese Seite beschreibt, was ein Nutzer der Bibliothek aufruft und was er zurück
 
 ## Lesen
 
-`read(content)` nimmt die Bytes einer Datei und antwortet mit einem von zwei Dingen:
+`read(content)` nimmt die Bytes einer Datei, eines XML-Dokuments oder einer PDF mit einem eingebetteten, und antwortet mit einem von zwei Dingen:
 
-- einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"`), die `attachment`, aus der es gelesen wurde (`""` bei einer XML-Datei), und seine `findings` (Befunde);
+- einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"` oder `"pdf"`), der Name der eingebetteten Datei, aus der es gelesen wurde (`attachment`, `""` bei einer XML-Datei), und seine `findings` (Befunde);
 - einer `Refusal` (Ablehnung): ein `reason` (ein `Reason`) und was stattdessen gefunden wurde (`found`).
 
 Es wirft bei keiner Eingabe eine Ausnahme, was immer sie ist, und greift weder auf das Netz noch auf das Dateisystem zu.
@@ -39,6 +39,9 @@ Eine Ablehnung heißt, dass es kein Dokument zu lesen gibt. Die Werte von `Reaso
 | `too_deep` | Elemente tiefer verschachtelt als `MAX_DEPTH` (256) | die Grenze |
 | `not_an_einvoice` | wohlgeformtes XML, dessen Wurzel kein registriertes Format kennt | die Wurzel als `{Namensraum}Name` |
 | `unsupported_format` | ein Format, das die Bibliothek erkennt, aber nicht liest | das Format und seine Wurzel |
+| `unreadable_pdf` | eine PDF, die sich nicht öffnen lässt | der Fehler der PDF-Bibliothek |
+| `encrypted_pdf` | eine PDF, die zum Öffnen ein Passwort braucht | |
+| `no_embedded_xml` | eine PDF ohne eingebettete Datei auf `.xml` | die Namen der anderen eingebetteten Dateien |
 
 Die Wurzel wird an ihrem vollen Namensraum erkannt, nicht allein an ihrem lokalen Namen: `<Invoice xmlns="urn:example:other"/>` ist keine E-Rechnung.
 
@@ -85,6 +88,18 @@ Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; 
 - ein Konto ist eine IBAN, wenn seine Nummer die Form einer hat, sonst eine andere Kontonummer; jedes PayeeFinancialAccount wird aufgeführt, auch eines ohne Nummer, und der Name der Bank wird gelesen;
 - Zahlungsreferenz, Mandat und belastetes Konto sind die ersten, die ein Zahlungsmittel angibt; das Fälligkeitsdatum ist DueDate, sonst das erste PaymentDueDate eines Zahlungsmittels;
 - die Umsatzsteuer gesamt ist die des ersten TaxTotal; ein zweites TaxTotal in der Buchungswährung ist nicht die Umsatzsteuer.
+
+## PDF
+
+Bytes sind eine PDF, wenn ihre ersten 1.024 Bytes die Marke `%PDF-` enthalten, es sei denn, sie beginnen wie XML (nach einer möglichen Byte-Order-Mark und Leerraum); jede andere Eingabe wird als XML gelesen. Aus einer PDF (`einvoice_parser/pdf.py`):
+
+- angesehen werden die eingebetteten Dateien, deren Namen auf `.xml` enden, in jeder Schreibung: zuerst die Namen der hybriden Formate in der Reihenfolge `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (verglichen am Dateinamen ohne Pfad, sodass `dir/xrechnung.xml` zählt), dann jede andere; höchstens `MAX_EMBEDDED` (20) davon, und jede Datei unter einem wiederholten Namen;
+- die erste, die eine E-Rechnung ist, wird gelesen, mit ihren Befunden; ihr Name ist `Reading.attachment`;
+- ist keine eine, ist die Ablehnung der ersten die Antwort, mit ihrem Namen in `found`: die erste ist das XML, das das hybride Format erklärt, und eine DOCTYPE darin darf nicht hinter einer harmlosen späteren Datei verschwinden;
+- jede eingebettete Datei wird für sich gegen `MAX_BYTES` geprüft, da zählt, worauf eine PDF sich entpackt; eine darüber wird als `too_large` abgelehnt, und die nächste wird versucht;
+- eine PDF, die nur Drucken oder Kopieren einschränkt, hat ein leeres Benutzerpasswort und wird damit geöffnet, auch mit AES; eine, die ein Passwort braucht, ist `encrypted_pdf`.
+
+`attached_names` antwortet bei einer PDF mit nichts; es nennt die Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird.
 
 ## Ein weiteres Format
 

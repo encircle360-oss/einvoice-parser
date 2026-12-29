@@ -30,7 +30,7 @@ Der Name der Bibliothek nennt mit Absicht keinen Standard: Jedes Format ist ein 
 
 ## Stand
 
-In Entwicklung. Was es gibt: die Schnittstelle `read` mit ihren festen Gründen und Befunden, das Datenmodell, das gehärtete Lesen von XML das Verzeichnis der Formate, in dem ZUGFeRD 1.0 erkannt und mit Namen abgelehnt wird, und das Lesen von UN/CEFACT CII und OASIS UBL. Das Auslesen aus PDFs und die Sichten für die beiden Apps kommen in den nächsten Pull Requests. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
+In Entwicklung. Was es gibt: die Schnittstelle `read` mit ihren festen Gründen und Befunden, das Datenmodell, das gehärtete Lesen von XML das Verzeichnis der Formate, in dem ZUGFeRD 1.0 erkannt und mit Namen abgelehnt wird, das Lesen von UN/CEFACT CII und OASIS UBL, als XML oder in eine PDF eingebettet. Die Sichten für die beiden Apps kommen im nächsten Pull Request. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
 
 ## Voraussetzungen
 
@@ -49,7 +49,7 @@ pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-p
 ```python
 import einvoice_parser
 
-result = einvoice_parser.read(content)  # die Bytes einer Datei
+result = einvoice_parser.read(content)  # die Bytes einer XML-Datei oder einer PDF
 if isinstance(result, einvoice_parser.Refusal):
 	print(result.reason, result.found)  # etwa "not_an_einvoice" und die gefundene Wurzel
 elif result.findings:
@@ -68,7 +68,7 @@ Was `read` antwortet, jeder Grund und jeder Befund steht unter [Schnittstelle](d
 | OASIS UBL 2.1, wie EN 16931, XRechnung und Peppol BIS Billing sie nutzen | `Invoice` (`urn:oasis:names:specification:ubl:schema:xsd:Invoice-2`), `CreditNote` (`urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2`) | Rechnung und Gutschrift | gelesen |
 | ZUGFeRD 1.0 | `CrossIndustryDocument` (`urn:ferd:CrossIndustryDocument:invoice:1p0`) | | erkannt, abgelehnt mit `unsupported_format` |
 
-Jedes Profil eines gelesenen Formats wird gleich gelesen; das Profil steht neben den Daten:
+Jedes davon wird als XML-Datei oder in eine PDF eingebettet gelesen, unter den Namen der hybriden Formate (`factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml`) oder jedem anderen Namen auf `.xml`. Jedes Profil eines gelesenen Formats wird gleich gelesen; das Profil steht neben den Daten:
 
 | Profil | Spezifikationskennung endet auf oder enthält | Hinweis |
 |---|---|---|

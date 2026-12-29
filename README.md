@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development. What exists: the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name, and the reading of UN/CEFACT CII and OASIS UBL. The PDF extraction and the views for the two apps come in the next pull requests. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development. What exists: the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name, the reading of UN/CEFACT CII and OASIS UBL, as XML or embedded in a PDF. The views for the two apps come in the next pull request. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-p
 ```python
 import einvoice_parser
 
-result = einvoice_parser.read(content)  # the bytes of a file
+result = einvoice_parser.read(content)  # the bytes of an XML file or of a PDF
 if isinstance(result, einvoice_parser.Refusal):
 	print(result.reason, result.found)  # such as "not_an_einvoice" and the root that was found
 elif result.findings:
@@ -68,7 +68,7 @@ What `read` answers, every reason code and every finding are described under [In
 | OASIS UBL 2.1, as EN 16931, XRechnung and Peppol BIS Billing use it | `Invoice` (`urn:oasis:names:specification:ubl:schema:xsd:Invoice-2`), `CreditNote` (`urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2`) | invoice and credit note | read |
 | ZUGFeRD 1.0 | `CrossIndustryDocument` (`urn:ferd:CrossIndustryDocument:invoice:1p0`) | | recognised, refused with `unsupported_format` |
 
-Every profile of a format that is read is read the same way; the profile is reported beside the data:
+Each of them is read as an XML file or embedded in a PDF, under the names the hybrid formats use (`factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml`) or any other name ending in `.xml`. Every profile of a format that is read is read the same way; the profile is reported beside the data:
 
 | Profile | Specification identifier ends in or contains | Note |
 |---|---|---|

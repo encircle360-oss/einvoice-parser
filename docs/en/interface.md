@@ -6,9 +6,9 @@ This page describes what a consumer of the library calls and what it gets back. 
 
 ## Reading
 
-`read(content)` takes the bytes of a file and answers one of two things:
+`read(content)` takes the bytes of a file, an XML document or a PDF with one embedded, and answers one of two things:
 
-- a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"`), the `attachment` it was read from (`""` for an XML file) and its `findings`;
+- a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"` or `"pdf"`), the name of the embedded `attachment` it was read from (`""` for an XML file) and its `findings`;
 - a `Refusal`: a `reason` (a `Reason`) and what was `found` instead.
 
 It never raises on its input, whatever it is, and it touches neither the network nor the file system.
@@ -39,6 +39,9 @@ A refusal means there is no document to read. The values of `Reason` are stable;
 | `too_deep` | elements nested deeper than `MAX_DEPTH` (256) | the limit |
 | `not_an_einvoice` | well-formed XML whose root no registered format knows | the root as `{namespace}name` |
 | `unsupported_format` | a format the library recognises but does not read | the format and its root |
+| `unreadable_pdf` | a PDF that cannot be opened | the error of the PDF library |
+| `encrypted_pdf` | a PDF that needs a password to be opened | |
+| `no_embedded_xml` | a PDF that carries no embedded file ending in `.xml` | the names of the other embedded files |
 
 The root is recognised by its full namespace, not by its local name alone: `<Invoice xmlns="urn:example:other"/>` is no e-invoice.
 
@@ -85,6 +88,18 @@ A date is read when its format is 102 (YYYYMMDD) or when it has no format; a tim
 - an account is an IBAN when its number has the shape of one, else another account number; every PayeeFinancialAccount is listed, also one without a number, and the bank name is read;
 - the payment reference, the mandate and the debited account are the first of all payment means that are given; the due date is DueDate, else the first PaymentDueDate of a means;
 - the VAT total is the one of the first TaxTotal; a second TaxTotal in the accounting currency is not the VAT.
+
+## PDF
+
+Bytes are a PDF when their first 1,024 bytes hold the mark `%PDF-`, unless they start as XML does (after an optional byte order mark and whitespace); every other input is parsed as XML. From a PDF (`einvoice_parser/pdf.py`):
+
+- the embedded files whose names end in `.xml` are looked at, in any case: first the names the hybrid formats use, in the order `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (compared by the base name, so `dir/xrechnung.xml` counts), then any other; at most `MAX_EMBEDDED` (20) of them, and every file under a repeated name;
+- the first that is an e-invoice is read, with its findings; its name is `Reading.attachment`;
+- when none is, the refusal of the first one is the answer, with its name in `found`: the first is the XML the hybrid format declares, and a DOCTYPE in it must not be hidden behind a harmless later file;
+- each embedded file is checked against `MAX_BYTES` on its own, since what a PDF inflates to counts; one above it is refused as `too_large` and the next one is tried;
+- a PDF that only restricts printing or copying has an empty user password and is opened with it, also with AES; one that needs a password is `encrypted_pdf`.
+
+`attached_names` answers nothing for a PDF; it names the documents an XML e-invoice says it is sent with.
 
 ## A further format
 
