@@ -30,7 +30,7 @@ Der Name der Bibliothek nennt mit Absicht keinen Standard: Jedes Format ist ein 
 
 ## Stand
 
-In Entwicklung. Was es gibt: die Schnittstelle `read` mit ihren festen Gründen und Befunden, das Datenmodell, das gehärtete Lesen von XML das Verzeichnis der Formate, in dem ZUGFeRD 1.0 erkannt und mit Namen abgelehnt wird, das Lesen von UN/CEFACT CII und OASIS UBL, als XML oder in eine PDF eingebettet. Die Sichten für die beiden Apps kommen im nächsten Pull Request. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
+In Entwicklung. Was es gibt: die Schnittstelle `read` mit ihren festen Gründen und Befunden, das Datenmodell, das gehärtete Lesen von XML das Verzeichnis der Formate, in dem ZUGFeRD 1.0 erkannt und mit Namen abgelehnt wird, das Lesen von UN/CEFACT CII und OASIS UBL, als XML oder in eine PDF eingebettet, und die beiden Sichten, die Bankbote und Automatisierungsbote ihre Daten in den Formen geben, die sie heute speichern. Es gibt noch kein Release. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
 
 ## Voraussetzungen
 
@@ -78,6 +78,10 @@ Jedes davon wird als XML-Datei oder in eine PDF eingebettet gelesen, unter den N
 | BASIC, EXTENDED von ZUGFeRD 2 und Factur-X | `:basic`, `:extended` | |
 | MINIMUM, BASIC WL von ZUGFeRD 2 und Factur-X | `:minimum`, `:basicwl` | gelesen, mit dem Befund `reduced_profile` |
 
+## Zusammenspiel mit den Apps
+
+Bankbote und das Belegpaket von Automatisierungsbote speichern die Daten einer E-Rechnung jeweils in eigener Form. Zwei Sichten, aus dem vollen Ergebnis abgeleitet, geben ihnen genau diese Formen, mit unveränderten Schlüsseln: `einvoice_parser.views.document_data` für Bankbote (streng: sie lehnt ab, wo Bankbote ablehnte) und `einvoice_parser.views.structure` für das Belegpaket (tolerant). Was sie antworten und die wenigen Werte, die sich gegenüber den ersetzten Lesern ändern, steht unter [Sichten für die Apps](docs/de/views.md).
+
 ## Was es bewusst nicht tut
 
 - **Kein Schreiben.** Es liest E-Rechnungen; es erzeugt oder ändert keine.
@@ -94,6 +98,7 @@ Das XML liest expat aus der Standardbibliothek.
 ## Dokumentation
 
 - [Schnittstelle](docs/de/interface.md)
+- [Sichten für die Apps](docs/de/views.md)
 - [Änderungen](CHANGELOG.de.md)
 - [Haftungsausschluss](docs/haftungsausschluss.md)
 

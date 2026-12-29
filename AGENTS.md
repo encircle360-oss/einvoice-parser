@@ -5,7 +5,7 @@ Coding agents may work on this project, for maintainers and contributors alike. 
 ## What an agent needs to know
 
 - **Project:** a plain Python library, Python 3.14, tabs, `ruff`, `mypy --strict`. It reads e-invoices from bytes into exact data and depends on no framework and on no app; the apps of ERP-Germany depend on it, never the other way round.
-- **Structure:** the package is `einvoice_parser/`; the tests are in `tests/`, with the invented documents they read in `tests/samples/`. How the parts fit together is described in [docs/en/interface.md](docs/en/interface.md) once it exists.
+- **Structure:** the package is `einvoice_parser/`; the tests are in `tests/`, with the invented documents they read in `tests/samples/`. How the parts fit together is described in [docs/en/interface.md](docs/en/interface.md), the views for the apps in [docs/en/views.md](docs/en/views.md). `tests/apps/` holds the interfaces of the apps' former readers, built on the views, so that their test files run against the library.
 - **Tests:** `pytest --cov` covers the package to 100 % line and branch coverage. No test reaches the network, the file system outside the repository or the real date.
 - **Languages:** code, comments, commit messages and pull requests are English. The documentation is English with a German mirror; `tests/test_docs.py` fails when they drift apart.
 - **Commits:** English, imperative, lower case, without prefixes and without trailers, completing "If applied, this commit will …".

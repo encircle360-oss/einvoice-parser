@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development. What exists: the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name, the reading of UN/CEFACT CII and OASIS UBL, as XML or embedded in a PDF. The views for the two apps come in the next pull request. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development. What exists: the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name, the reading of UN/CEFACT CII and OASIS UBL, as XML or embedded in a PDF, and the two views that give Bankbote and Automatisierungsbote their data in the shapes they store today. There is no release yet. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -78,6 +78,10 @@ Each of them is read as an XML file or embedded in a PDF, under the names the hy
 | BASIC, EXTENDED of ZUGFeRD 2 and Factur-X | `:basic`, `:extended` | |
 | MINIMUM, BASIC WL of ZUGFeRD 2 and Factur-X | `:minimum`, `:basicwl` | read, with the finding `reduced_profile` |
 
+## Interplay with the apps
+
+Bankbote and the documents pack of Automatisierungsbote each store e-invoice data in a shape of their own. Two views derived from the full result give them exactly those shapes, with unchanged keys: `einvoice_parser.views.document_data` for Bankbote (strict: it refuses where Bankbote refused) and `einvoice_parser.views.structure` for the documents pack (tolerant). What they answer, and the few values that change against the readers they replace, is described under [Views for the apps](docs/en/views.md).
+
 ## What it deliberately does not do
 
 - **No writing.** It reads e-invoices; it does not create or change them.
@@ -94,6 +98,7 @@ The XML is parsed with expat from the standard library.
 ## Documentation
 
 - [Interface](docs/en/interface.md)
+- [Views for the apps](docs/en/views.md)
 - [Changelog](CHANGELOG.md)
 - [Disclaimer](docs/disclaimer.md)
 
