@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development. What exists: the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, and the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name. The formats that are read come in the next pull requests. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development. What exists: the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name, and the reading of UN/CEFACT CII. UBL, the PDF extraction and the views for the two apps come in the next pull requests. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -59,6 +59,23 @@ else:
 ```
 
 What `read` answers, every reason code and every finding are described under [Interface](docs/en/interface.md).
+
+## Supported formats and profiles
+
+| Format | Root (namespace) | Documents | State |
+|---|---|---|---|
+| UN/CEFACT Cross Industry Invoice (CII), as EN 16931, XRechnung, ZUGFeRD 2 and Factur-X use it | `CrossIndustryInvoice` (`urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100`) | invoice, credit note and every other document type code | read |
+| ZUGFeRD 1.0 | `CrossIndustryDocument` (`urn:ferd:CrossIndustryDocument:invoice:1p0`) | | recognised, refused with `unsupported_format` |
+
+Every profile of a format that is read is read the same way; the profile is reported beside the data:
+
+| Profile | Specification identifier ends in or contains | Note |
+|---|---|---|
+| EN 16931 | `urn:cen.eu:en16931:2017` | |
+| XRechnung | `xrechnung` | the extension of XRechnung as `xrechnung-extension` |
+| Peppol BIS Billing 3.0 | `peppol.eu:2017:poacc:billing` | |
+| BASIC, EXTENDED of ZUGFeRD 2 and Factur-X | `:basic`, `:extended` | |
+| MINIMUM, BASIC WL of ZUGFeRD 2 and Factur-X | `:minimum`, `:basicwl` | read, with the finding `reduced_profile` |
 
 ## What it deliberately does not do
 

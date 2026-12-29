@@ -61,6 +61,19 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 
 `Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt (`specification`), und das Profil, das die Bibliothek darin erkennt (`profile`: `en16931`, `xrechnung`, `xrechnung-extension`, `peppol-bis-billing-3`, `basic`, `extended`, `basic-wl`, `minimum` oder `""` für ein unbekanntes). Jedes Profil wird gleich gelesen.
 
+## CII
+
+`einvoice_parser/formats/cii.py` liest UN/CEFACT Cross Industry Invoice nach den Pfaden der Syntaxbindung von EN 16931. Über die Geschäftsbegriffe hinaus behält es:
+
+- jede vorausgehende Rechnung (BG-3), den Auftrag des Verkäufers und die Projektreferenz;
+- jede Partei mit ihren Kennungen (ID und jede GlobalID mit ihrem Schema), ihrer Registrierung mit Schema, USt-IdNr. und Steuernummer (Schemata VA und FC, in jeder Schreibung), den Anschriftszeilen getrennt, dem Land wie geschrieben und als geprüftem Code und dem Kontakt mit Person und Abteilung; die belieferte Partei (ShipToTradeParty);
+- die Positionen mit der Artikelnummer des Käufers, der Basismenge des Preises, der Notiz, dem Leistungszeitraum, der Bestellpositionsreferenz und jedem Nachlass und Zuschlag im Einzelnen;
+- die Nachlässe und Zuschläge des Dokuments im Einzelnen und die Aufschlüsselung der Umsatzsteuer mit dem Befreiungscode. Eine Zeile von `ApplicableTradeTax`, deren `TypeCode` weder leer noch `VAT` ist, ist keine Umsatzsteuerzeile und wird ausgelassen;
+- jeden Code eines Zahlungsmittels; jedes Empfängerkonto, das ein Zahlungsmittel nennt, auch eines nur mit BIC (`Payment.accounts`), und die mit IBAN oder anderer Kontonummer (`Payment.credit_transfers`); Mandat, Gläubiger-Identifikationsnummer und belastetes Konto und die Lastschrift, die sie ergeben (`Payment.direct_debit`);
+- die Skonti: die strukturierten Bedingungen (`ApplicableTradePaymentDiscountTerms`) oder, ohne sie, die Zeilen `#SKONTO#TAGE=…#PROZENT=…#BASISBETRAG=…#` der Zahlungsbedingungen, mit Dezimalpunkt oder -komma; `Payment.terms` sind die Zahlungsbedingungen ohne diese Zeilen, `Payment.terms_text` die Zahlungsbedingungen wie geschrieben.
+
+Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; eine Uhrzeit oder Zone hinter dem Datum wird übergangen.
+
 ## Ein weiteres Format
 
 Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule` namens `FORMAT`: seine Syntax, eine Bezeichnung, die qualifizierten Wurzeln, die es erkennt, und seine Funktion `read`. Registriert wird es in `einvoice_parser/formats/__init__.py`, indem es in `REGISTRY` aufgenommen wird; sonst ändert sich nichts. Ein Format ohne Funktion `read` wird erkannt und mit `unsupported_format` und seiner Bezeichnung abgelehnt; ZUGFeRD 1.0 (Namensraum `urn:ferd:CrossIndustryDocument:invoice:1p0`) ist so registriert.

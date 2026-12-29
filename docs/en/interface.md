@@ -61,6 +61,19 @@ A reading may carry findings: what keeps its data from being complete. The data 
 
 `Reading.format` says what the document is: its `syntax`, the local name of its `root`, the `specification` identifier it declares and the `profile` the library recognises in it (`en16931`, `xrechnung`, `xrechnung-extension`, `peppol-bis-billing-3`, `basic`, `extended`, `basic-wl`, `minimum`, or `""` for one it does not know). Every profile is read the same way.
 
+## CII
+
+`einvoice_parser/formats/cii.py` reads UN/CEFACT Cross Industry Invoice by the paths of the syntax binding of EN 16931. Beyond the business terms it keeps:
+
+- every preceding invoice (BG-3), the sales order and the project reference;
+- every party with its identifiers (ID and every GlobalID with its scheme), its legal registration with its scheme, VAT identifier and tax number (schemes VA and FC, in any case), the address lines apart, the country as written and as a validated code, and the contact with person and department; the party delivered to (ShipToTradeParty);
+- the lines with the buyer's item identifier, the base quantity of the price, the note, the service period, the order line reference and every allowance and charge in detail;
+- the allowances and charges of the document in detail, and the VAT breakdown with the exemption code. A row of `ApplicableTradeTax` whose `TypeCode` is neither empty nor `VAT` is no VAT row and is left out;
+- every means code; every payee account a means lists, also one that names only a BIC (`Payment.accounts`), and those with an IBAN or another account number (`Payment.credit_transfers`); mandate, creditor identifier and debited account, and the direct debit they make (`Payment.direct_debit`);
+- the early payment discounts: the structured terms (`ApplicableTradePaymentDiscountTerms`) or, without them, the lines `#SKONTO#TAGE=…#PROZENT=…#BASISBETRAG=…#` of the payment terms, with a decimal point or comma; `Payment.terms` is the payment terms without those lines, `Payment.terms_text` the payment terms as written.
+
+A date is read when its format is 102 (YYYYMMDD) or when it has no format; a time or zone after the date is ignored.
+
 ## A further format
 
 Each format is a module of `einvoice_parser/formats/` with a `FormatModule` named `FORMAT`: its syntax, a label, the qualified roots it recognises and its `read` function. It is registered in `einvoice_parser/formats/__init__.py` by adding it to `REGISTRY`; nothing else changes. A format without a `read` function is recognised and refused with `unsupported_format` and its label; ZUGFeRD 1.0 (namespace `urn:ferd:CrossIndustryDocument:invoice:1p0`) is registered this way.
