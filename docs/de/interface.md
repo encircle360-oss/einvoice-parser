@@ -74,6 +74,18 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 
 Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; eine Uhrzeit oder Zone hinter dem Datum wird übergangen.
 
+## UBL
+
+`einvoice_parser/formats/ubl.py` liest OASIS UBL 2.1 Invoice und CreditNote nach den Pfaden der Syntaxbindung von EN 16931, in dasselbe Modell und mit derselben Tiefe wie CII. Was sich unterscheidet:
+
+- der Name einer Partei ist ihr eingetragener Name, sonst ihr Handelsname; der Handelsname bleibt getrennt, wenn er abweicht;
+- eine PartyIdentification des Schemas `SEPA` (in jeder Schreibung) ist keine Kennung der Partei: die erste, die nicht leer ist, ist die Gläubiger-Identifikationsnummer der Zahlung;
+- die USt-IdNr. ist die erste CompanyID des Steuerschemas `VAT`, die nicht leer ist, die Steuernummer die erste eines anderen benannten Schemas, sodass ein leerer späterer Eintrag keinen Wert löscht;
+- die Anschriftszeilen sind StreetName, AdditionalStreetName und AddressLine; die belieferte Partei ist der Name der DeliveryParty mit der Anschrift der DeliveryLocation;
+- ein Konto ist eine IBAN, wenn seine Nummer die Form einer hat, sonst eine andere Kontonummer; jedes PayeeFinancialAccount wird aufgeführt, auch eines ohne Nummer, und der Name der Bank wird gelesen;
+- Zahlungsreferenz, Mandat und belastetes Konto sind die ersten, die ein Zahlungsmittel angibt; das Fälligkeitsdatum ist DueDate, sonst das erste PaymentDueDate eines Zahlungsmittels;
+- die Umsatzsteuer gesamt ist die des ersten TaxTotal; ein zweites TaxTotal in der Buchungswährung ist nicht die Umsatzsteuer.
+
 ## Ein weiteres Format
 
 Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule` namens `FORMAT`: seine Syntax, eine Bezeichnung, die qualifizierten Wurzeln, die es erkennt, und seine Funktion `read`. Registriert wird es in `einvoice_parser/formats/__init__.py`, indem es in `REGISTRY` aufgenommen wird; sonst ändert sich nichts. Ein Format ohne Funktion `read` wird erkannt und mit `unsupported_format` und seiner Bezeichnung abgelehnt; ZUGFeRD 1.0 (Namensraum `urn:ferd:CrossIndustryDocument:invoice:1p0`) ist so registriert.

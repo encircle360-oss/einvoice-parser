@@ -4,10 +4,10 @@ A further format is a module of its own in this package with a `FormatModule` na
 `REGISTRY`; nothing else changes. A format that is recognised but not read declares no ``read`` function, and a
 document of it is refused with a reason that names it."""
 
-from einvoice_parser.formats import cii, zugferd1
+from einvoice_parser.formats import cii, ubl, zugferd1
 from einvoice_parser.formats.base import FormatModule, Reader
 
-REGISTRY: tuple[FormatModule, ...] = (cii.FORMAT, zugferd1.FORMAT)
+REGISTRY: tuple[FormatModule, ...] = (cii.FORMAT, ubl.FORMAT, zugferd1.FORMAT)
 
 
 def registered(root: str) -> FormatModule | None:

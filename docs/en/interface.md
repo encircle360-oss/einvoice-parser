@@ -74,6 +74,18 @@ A reading may carry findings: what keeps its data from being complete. The data 
 
 A date is read when its format is 102 (YYYYMMDD) or when it has no format; a time or zone after the date is ignored.
 
+## UBL
+
+`einvoice_parser/formats/ubl.py` reads OASIS UBL 2.1 Invoice and CreditNote by the paths of the syntax binding of EN 16931, into the same model and with the same detail as CII. What differs:
+
+- the name of a party is its registration name, else its trade name; the trade name is kept apart when it differs;
+- a PartyIdentification of the scheme `SEPA` (in any case) is no identifier of the party: the first one that is not empty is the creditor identifier of the payment;
+- the VAT identifier is the first CompanyID of the tax scheme `VAT` that is not empty, the tax number the first of any other named scheme, so that an empty later entry cannot blank a value;
+- the address lines are StreetName, AdditionalStreetName and AddressLine; the party delivered to is the name of the DeliveryParty with the address of the DeliveryLocation;
+- an account is an IBAN when its number has the shape of one, else another account number; every PayeeFinancialAccount is listed, also one without a number, and the bank name is read;
+- the payment reference, the mandate and the debited account are the first of all payment means that are given; the due date is DueDate, else the first PaymentDueDate of a means;
+- the VAT total is the one of the first TaxTotal; a second TaxTotal in the accounting currency is not the VAT.
+
 ## A further format
 
 Each format is a module of `einvoice_parser/formats/` with a `FormatModule` named `FORMAT`: its syntax, a label, the qualified roots it recognises and its `read` function. It is registered in `einvoice_parser/formats/__init__.py` by adding it to `REGISTRY`; nothing else changes. A format without a `read` function is recognised and refused with `unsupported_format` and its label; ZUGFeRD 1.0 (namespace `urn:ferd:CrossIndustryDocument:invoice:1p0`) is registered this way.
