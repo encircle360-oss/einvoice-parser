@@ -5,6 +5,7 @@
 with an underscore are internal and may change at any time. `einvoice_parser.formats` is the place a further
 format is registered."""
 
+from einvoice_parser import codelists
 from einvoice_parser._reader import attached_names, read
 from einvoice_parser.model import (
 	Account,
@@ -71,5 +72,6 @@ __all__ = [
 	"Totals",
 	"VatRow",
 	"attached_names",
+	"codelists",
 	"read",
 ]

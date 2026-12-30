@@ -13,8 +13,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 
-DEBIT_MEANS = ("49", "59")
-"""The means codes of UNTDID 4461 that say the invoice is paid by direct debit."""
+from einvoice_parser.codelists import DEBIT_MEANS
 
 _COUNTRY = re.compile(r"[A-Za-z]{2}")
 _IBAN = re.compile(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}")
