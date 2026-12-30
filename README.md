@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development, with no release yet. There is the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, and the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name, and the reading of UN/CEFACT CII. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development, with no release yet. The library reads UN/CEFACT CII through the interface `read` with its stable reason codes and findings; ZUGFeRD 1.0 is recognised and refused by name. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
