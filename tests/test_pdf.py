@@ -2,7 +2,10 @@
 files and the limits. The cases are those the two readers the library replaces prove."""
 
 import io
+import os
+import tempfile
 import time
+from pathlib import Path
 from typing import Any
 from unittest import TestCase, mock
 
@@ -261,7 +264,7 @@ class HostilePdfTest(TestCase):
 
 	def test_a_filter_the_reader_does_not_inflate_is_unreadable(self) -> None:
 		hex_stream = (
-			b"<< /Type /EmbeddedFile /Filter /RunLengthDecode /Length 4 >>\nstream\n\x00<\x80\nendstream"
+			b"<< /Type /EmbeddedFile /Filter /DCTDecode /Length 4 >>\nstream\n\xff\xd8\xff\xd9\nendstream"
 		)
 		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", hex_stream)])).reason, Reason.UNREADABLE_PDF)
 		broken = b"<< /Type /EmbeddedFile /Filter /FlateDecode /Length 4 >>\nstream\nnope\nendstream"
@@ -426,7 +429,7 @@ class FiltersTest(TestCase):
 				)
 
 	def test_a_limit_of_the_pdf_library_is_too_large(self) -> None:
-		stream = handmade.encoded(handmade.invoice(), ["/RunLengthDecode"], size=100)
+		stream = handmade.encoded(handmade.invoice(), ["/LZWDecode"], size=100)
 		with mock.patch("pypdf.generic.StreamObject.get_data", side_effect=LimitReachedError("limit")):
 			self.assertEqual(refusal(handmade.pdf([("factur-x.xml", stream)])).reason, Reason.TOO_LARGE)
 
@@ -531,9 +534,181 @@ class BudgetTest(TestCase):
 		]
 		self.assertEqual(reading(handmade.pdf(files)).attachment, "z.xml")
 
-	def test_the_files_that_exhaust_the_budget_are_not_parsed(self) -> None:
-		half = b'<order xmlns="urn:example:o">' + b" " * (MAX_BYTES // 2) + b"</order>"
-		files = [("a.xml", handmade.stream(half, deflate=1)), ("b.xml", handmade.stream(half, deflate=1))]
-		files.append(("c.xml", handmade.stream(handmade.invoice())))
-		found = refusal(handmade.pdf(files))
-		self.assertEqual(found.reason, Reason.NOT_AN_EINVOICE)
+	def test_a_large_file_that_is_no_invoice_leaves_room_for_the_invoice_after_it(self) -> None:
+		other = b"<report>" + b"<row>x</row>" * ((MAX_BYTES - 2_000_000) // 12) + b"</report>"
+		invoice = handmade.invoice(extra="<!--" + "x" * 3_000_000 + "-->")
+		files = [
+			("attachments/report.xml", handmade.stream(other, deflate=1)),
+			("invoice.xml", handmade.stream(invoice, deflate=1)),
+		]
+		self.assertEqual(reading(handmade.pdf(files)).attachment, "invoice.xml")
+
+	def test_a_large_incomplete_invoice_leaves_room_for_a_readable_one_after_it(self) -> None:
+		incomplete = handmade.invoice("", extra="<!--" + "x" * 8_000_000 + "-->")
+		invoice = handmade.invoice("R-2", extra="<!--" + "x" * 3_000_000 + "-->")
+		files = [
+			("factur-x.xml", handmade.stream(incomplete, deflate=1)),
+			("xrechnung.xml", handmade.stream(invoice, deflate=1)),
+		]
+		result = reading(handmade.pdf(files))
+		self.assertEqual((result.attachment, result.findings), ("xrechnung.xml", ()))
+
+	def test_a_file_that_no_longer_fits_is_passed_over_for_a_smaller_one(self) -> None:
+		incomplete = handmade.invoice("", extra="<!--" + "x" * (MAX_BYTES - 1000) + "-->")
+		files = [(f"f{index}.xml", handmade.stream(incomplete, deflate=1)) for index in range(3)]
+		files.append(("z.xml", handmade.stream(handmade.invoice("R-9"))))
+		result = reading(handmade.pdf(files))
+		self.assertEqual((result.document.number, result.attachment), ("R-9", "z.xml"))
+		self.assertEqual([item.name for item in result.skipped], ["f2.xml"])
+
+
+def predicted(
+	columns: object, colors: object = 1, predictor: int = 12, size: int = 1000, bits: int = 8
+) -> bytes:
+	"""A PDF whose embedded file is ``size`` bytes of 2 deflated, with predictor parameters as given."""
+	parms = f"<< /Predictor {predictor} /Colors {colors} /Columns {columns} /BitsPerComponent {bits} >>"
+	return handmade.pdf([("factur-x.xml", handmade.encoded(b"\x02" * size, ["/FlateDecode"], parms))])
+
+
+class DecoderBoundsTest(TestCase):
+	"""Parameters and encodings that would make a decoder loop or allocate beyond the data are refused before the
+	decoder runs, and every decoding of one PDF counts against what it may decode."""
+
+	def test_row_widths_that_do_not_fit_the_data_are_refused_at_once(self) -> None:
+		for columns, colors, predictor in (
+			(2**31, 1, 12),
+			(1, 2**31, 12),
+			(10**9, 1, 12),
+			(10**8, 1, 12),
+			(2**40, 1, 2),
+			(600, 2, 12),
+			(1000, 1, 12),
+			(0, 1, 12),
+			(-5, 1, 12),
+			("2.5", 1, 12),
+			("/X", 1, 12),
+		):
+			with self.subTest(columns=columns, colors=colors):
+				started = time.perf_counter()
+				found = refusal(predicted(columns, colors, predictor))
+				self.assertLess(time.perf_counter() - started, 1)
+				self.assertEqual(found.reason, Reason.UNREADABLE_PDF)
+
+	def test_a_huge_row_width_takes_no_memory(self) -> None:
+		_seconds, mebibytes, answer = measured(
+			"import einvoice_parser\n"
+			"from tests.test_pdf import predicted\n"
+			"print(einvoice_parser.read(predicted(2**31)).reason.value)\n"
+		)
+		self.assertEqual(answer, "unreadable_pdf")
+		self.assertLess(mebibytes, 150)
+
+	def test_a_png_row_type_outside_the_five_is_unreadable(self) -> None:
+		stream = handmade.encoded(b"\x07" + b"A" * 16, ["/FlateDecode"], "<< /Predictor 12 /Columns 16 >>")
+		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", stream)])).reason, Reason.UNREADABLE_PDF)
+
+	def test_sixteen_bits_per_component_and_a_short_last_row(self) -> None:
+		data = handmade.invoice()
+		for columns, bits in ((8, 16), (16, 8)):
+			with self.subTest(bits=bits):
+				encoded = handmade.png(data, columns * bits // 8, (4, 1, 2), step=bits // 8)
+				parms = f"<< /Predictor 15 /Columns {columns} /BitsPerComponent {bits} >>"
+				stream = handmade.encoded(encoded, ["/FlateDecode"], parms)
+				self.assertEqual(reading(handmade.pdf([("factur-x.xml", stream)])).document.number, "R-1")
+		rows = handmade.png(data + b"\n", 16)
+		short = rows[: -(16 - (len(data) + 1) % 16)] if (len(data) + 1) % 16 else rows
+		stream = handmade.encoded(short, ["/FlateDecode"], "<< /Predictor 12 /Columns 16 >>")
+		self.assertEqual(reading(handmade.pdf([("factur-x.xml", stream)])).document.number, "R-1")
+
+	def test_twenty_hostile_files_take_bounded_time_and_memory(self) -> None:
+		cases = {
+			"png": "rows = (b'\\x04' + b'\\0' * 1024) * (MAX_BYTES // 1024 - 1)\n"
+			"stream = handmade.encoded(rows, ['/FlateDecode'], '<< /Predictor 12 /Columns 1024 >>')\n",
+			"tiff": "stream = handmade.encoded(b'\\0' * (MAX_BYTES - 10), ['/FlateDecode'], '<< /Predictor 2 /Columns 1024 >>')\n",
+			"ascii85": "body = zlib.compress(b'z' * (MAX_BYTES - 1000) + b'~>', 9)\n"
+			"stream = b'<< /Type /EmbeddedFile /Filter [/FlateDecode /ASCII85Decode] /Length %d >>\\nstream\\n%s\\nendstream' % (len(body), body)\n",
+			"hex": "body = zlib.compress(b'30' * (MAX_BYTES // 2 - 1000) + b'>', 9)\n"
+			"stream = b'<< /Type /EmbeddedFile /Filter [/FlateDecode /ASCIIHexDecode] /Length %d >>\\nstream\\n%s\\nendstream' % (len(body), body)\n",
+			"flate": "stream = handmade.bomb(11)\n",
+			"run length": "stream = handmade.encoded(b' ' * (MAX_BYTES + 10), ['/RunLengthDecode'])\n",
+		}
+		for label, build in cases.items():
+			with self.subTest(case=label):
+				seconds, mebibytes, answer = measured(
+					"import zlib\n"
+					"import einvoice_parser\n"
+					"from einvoice_parser import MAX_BYTES\n"
+					"from tests.samples import handmade\n"
+					+ build
+					+ "result = einvoice_parser.read(handmade.pdf([(f'f{index:02d}.xml', stream) for index in range(20)]))\n"
+					"print(getattr(result, 'reason', 'read'))\n"
+				)
+				self.assertNotEqual(answer, "read")
+				self.assertLess(seconds, 20)
+				self.assertLess(mebibytes, 400)
+
+	def test_ten_mebibytes_of_ascii85_zeros_are_refused_before_decoding(self) -> None:
+		_seconds, mebibytes, answer = measured(
+			"import einvoice_parser\n"
+			"from einvoice_parser import MAX_BYTES\n"
+			"from tests.samples import handmade\n"
+			"body = b'z' * (MAX_BYTES - 1000) + b'~>'\n"
+			"stream = b'<< /Type /EmbeddedFile /Filter /ASCII85Decode /Length %d >>\\nstream\\n%s\\nendstream' % (len(body), body)\n"
+			"print(einvoice_parser.read(handmade.pdf([('factur-x.xml', stream)])).reason.value)\n"
+		)
+		self.assertEqual(answer, "too_large")
+		self.assertLess(mebibytes, 200)
+
+	def test_ascii85_zeros_beyond_the_limit_are_refused_by_their_count(self) -> None:
+		body = b"z" * (MAX_BYTES // 4 + 1) + b"~>"
+		stream = b"<< /Type /EmbeddedFile /Filter /ASCII85Decode /Length %d >>\nstream\n%s\nendstream" % (
+			len(body),
+			body,
+		)
+		with mock.patch("base64.a85decode", side_effect=AssertionError("decoded")):
+			self.assertEqual(refusal(handmade.pdf([("factur-x.xml", stream)])).reason, Reason.TOO_LARGE)
+
+	def test_run_length_is_decoded_here_and_bounded(self) -> None:
+		data = handmade.invoice()
+		self.assertEqual(
+			reading(
+				handmade.pdf([("factur-x.xml", handmade.encoded(data, ["/RunLengthDecode"]))])
+			).document.number,
+			"R-1",
+		)
+		bomb = handmade.encoded(b" " * (MAX_BYTES + 200), ["/RunLengthDecode"])
+		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", bomb)])).reason, Reason.TOO_LARGE)
+
+
+class NoProgramTest(TestCase):
+	"""Only decoders written in Python run: an image filter is refused without being handed to the PDF library, so
+	that no program is started and no file is written."""
+
+	def test_jbig2_starts_no_program_even_when_one_is_on_the_path(self) -> None:
+		with tempfile.TemporaryDirectory() as folder:
+			marker = Path(folder) / "started"
+			program = Path(folder) / "jbig2dec"
+			program.write_text(f"#!/bin/sh\ntouch {marker}\n")
+			program.chmod(0o755)
+			stream = handmade.encoded(b"\x97JB2\r\n\x1a\n" + b"x" * 50, [], size=10).replace(
+				b"/Type /EmbeddedFile ", b"/Type /EmbeddedFile /Filter /JBIG2Decode "
+			)
+			with (
+				mock.patch.dict(os.environ, {"PATH": f"{folder}:{os.environ.get('PATH', '')}"}),
+				mock.patch("subprocess.Popen", side_effect=AssertionError("a program was started")),
+				mock.patch("tempfile.NamedTemporaryFile", side_effect=AssertionError("a file was written")),
+			):
+				found = refusal(handmade.pdf([("factur-x.xml", stream)]))
+			self.assertFalse(marker.exists())
+		self.assertEqual(found.reason, Reason.UNREADABLE_PDF)
+		self.assertIn("/JBIG2Decode", found.found)
+
+	def test_the_image_filters_are_refused_without_the_pdf_library(self) -> None:
+		for name in ("/DCTDecode", "/JPXDecode", "/CCITTFaxDecode", "/JBIG2Decode", "/DCT"):
+			with self.subTest(filter=name):
+				stream = handmade.encoded(b"\xff\xd8" + b"x" * 20, [], size=10).replace(
+					b"/Type /EmbeddedFile ", b"/Type /EmbeddedFile /Filter " + name.encode() + b" "
+				)
+				with mock.patch("pypdf.generic.StreamObject.get_data", side_effect=AssertionError("decoded")):
+					found = refusal(handmade.pdf([("factur-x.xml", stream)]))
+				self.assertEqual((found.reason, name in found.found), (Reason.UNREADABLE_PDF, True))
