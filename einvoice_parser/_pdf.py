@@ -271,7 +271,7 @@ def _predicted(data: bytes, parms: DictionaryObject | None, budget: _Budget) -> 
 	budget.charge(len(data))
 	if predictor == _TIFF:
 		return _tiff(data, width, colors)
-	# The bytes of a pixel, and one for a pixel of less than a byte, as the PDF library counts them.
+	# The bytes of a pixel, and one for a pixel of less than a byte, as PNG specifies.
 	return _png(data, width, max(1, width // columns))
 
 
