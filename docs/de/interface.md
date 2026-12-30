@@ -109,13 +109,14 @@ Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; 
 
 ## PDF
 
-Bytes sind eine PDF, wenn ihre ersten 1.024 Bytes die Marke `%PDF-` enthalten, es sei denn, sie beginnen wie XML (nach einer möglichen Byte-Order-Mark und Leerraum); jede andere Eingabe wird als XML gelesen. Aus einer PDF (`einvoice_parser/pdf.py`):
+Bytes sind eine PDF, wenn ihre ersten 1.024 Bytes die Marke `%PDF-` enthalten, es sei denn, sie beginnen wie XML (nach einer möglichen Byte-Order-Mark und Leerraum); jede andere Eingabe wird als XML gelesen. Aus einer PDF (`einvoice_parser/_pdf.py`):
 
-- angesehen werden die eingebetteten Dateien, deren Namen auf `.xml` enden, in jeder Schreibung: zuerst die Namen der hybriden Formate in der Reihenfolge `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (verglichen am Dateinamen ohne Pfad, sodass `dir/xrechnung.xml` zählt), dann jede andere; höchstens `MAX_EMBEDDED` (20) davon, und jede Datei unter einem wiederholten Namen;
-- die erste, die eine E-Rechnung ist, wird gelesen, mit ihren Befunden; ihr Name ist `Reading.attachment`;
-- ist keine eine, ist die Ablehnung der ersten die Antwort, mit ihrem Namen in `found`: die erste ist das XML, das das hybride Format erklärt, und eine DOCTYPE darin darf nicht hinter einer harmlosen späteren Datei verschwinden;
-- jede eingebettete Datei wird für sich gegen `MAX_BYTES` geprüft, da zählt, worauf eine PDF sich entpackt; eine darüber wird als `too_large` abgelehnt, und die nächste wird versucht;
-- eine PDF, die nur Drucken oder Kopieren einschränkt, hat ein leeres Benutzerpasswort und wird damit geöffnet, auch mit AES; eine, die ein Passwort braucht, ist `encrypted_pdf`.
+- der Namensbaum der eingebetteten Dateien wird von Hand durchlaufen: kein Knoten zweimal, höchstens 32 Ebenen tief und 10.000 Knoten, sodass ein Baum, der sich im Kreis dreht oder ohne Ende verschachtelt ist, so weit gelesen wird, wie er reicht;
+- genommen werden die eingebetteten Dateien, deren Namen auf `.xml` enden, in jeder Schreibung: zuerst die Namen der hybriden Formate in der Reihenfolge `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (verglichen am Dateinamen ohne Pfad, sodass `dir/xrechnung.xml` zählt), dann jede andere; höchstens `MAX_EMBEDDED` (20) Dateien insgesamt, auch wenn viele denselben Namen tragen;
+- sie werden einzeln entpackt, nur so weit wie nötig: eine Datei, deren erklärte Größe (`/Params /Size`) über `MAX_BYTES` liegt, wird abgelehnt, ohne entpackt zu werden, das Entpacken endet bei `MAX_BYTES`, und eine solche Datei ist `too_large`; entpackt wird nur der Filter `FlateDecode`, auch verkettet, und eine Datei mit einem anderen Filter ist `unreadable_pdf`;
+- die erste Datei, die sich ohne Befund liest, ist die Antwort; gibt es keine, die erste, die sich überhaupt liest, mit ihren Befunden; ihr Name ist `Reading.attachment`. Eine zu große Datei, die vor ihr kam, ist der Befund `skipped_embedded_file`;
+- liest sich keine, ist die Ablehnung der ersten die Antwort, mit ihrem Namen in `found`: die erste ist das XML, das das hybride Format erklärt, und eine DOCTYPE darin darf nicht hinter einer harmlosen späteren Datei verschwinden;
+- eine PDF, die nur Drucken oder Kopieren einschränkt, hat ein leeres Benutzerpasswort und wird damit geöffnet; eine mit AES verschlüsselte braucht dafür das Paket `cryptography` und ist ohne es `unreadable_pdf` mit einem `found`, das das Paket nennt; eine, die ein Passwort braucht, ist `encrypted_pdf`.
 
 `attached_names` antwortet bei einer PDF mit nichts; es nennt die Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird.
 

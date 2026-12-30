@@ -13,8 +13,8 @@ from einvoice_parser import _pdf as pdf
 from einvoice_parser.result import MAX_BYTES, MAX_EMBEDDED, FindingCode, Reading, Reason, Refusal
 from tests.bounds import measured
 from tests.samples import compact as files
-from tests.samples import handmade
 from tests.samples import documents as samples
+from tests.samples import handmade
 from tests.test_interface import ENCODINGS_NOT_READ, declared
 
 
@@ -71,7 +71,7 @@ class EmbeddedTest(TestCase):
 		)
 		self.assertEqual(reading(content).attachment, "zugferd-invoice.xml")
 		content = files.with_files(
-			files.pdf(["Rechnung"]), {"a-other.xml": files.ubl(), "dir/XRechnung.xml": files.cii()}
+			files.pdf(["Rechnung"]), {"a-other.xml": files.ubl(), "dir/XRechnung.xml": samples.cii()}
 		)
 		self.assertEqual(reading(content).attachment, "dir/XRechnung.xml")
 
@@ -251,6 +251,13 @@ class HostilePdfTest(TestCase):
 		chained = handmade.stream(handmade.invoice(), deflate=50)
 		self.assertEqual(reading(handmade.pdf([("factur-x.xml", chained)])).document.number, "R-1")
 
+	def test_a_file_specification_without_a_stream_is_unreadable(self) -> None:
+		found = handmade.objects([("factur-x.xml", handmade.stream(handmade.invoice()))])
+		found[11] = b"<< /Type /Filespec /F (factur-x.xml) >>"
+		self.assertEqual(refusal(handmade.build(found)).reason, Reason.UNREADABLE_PDF)
+		found[3] = b"<< /EmbeddedFiles << /Names [(a.xml) 7] >> >>"
+		self.assertEqual(refusal(handmade.build(found)).reason, Reason.NO_EMBEDDED_XML)
+
 	def test_a_filter_the_reader_does_not_inflate_is_unreadable(self) -> None:
 		hex_stream = b"<< /Type /EmbeddedFile /Filter /ASCIIHexDecode /Length 4 >>\nstream\n3C61\nendstream"
 		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", hex_stream)])).reason, Reason.UNREADABLE_PDF)
@@ -335,13 +342,12 @@ class SeveralInvoicesTest(TestCase):
 
 class WithoutCryptographyTest(TestCase):
 	def test_an_aes_encrypted_pdf_without_cryptography_is_unreadable_and_names_why(self) -> None:
-		seconds, _mebibytes, answer = measured(
+		content = files.owner_locked(files.with_files(files.pdf(["Rechnung"]), {"factur-x.xml": files.cii()}))
+		_seconds, _mebibytes, answer = measured(
 			"import sys\n"
 			"sys.modules['cryptography'] = None\n"
 			"import einvoice_parser\n"
-			"from tests.samples import compact as files\n"
-			"content = files.owner_locked(files.with_files(files.pdf(['Rechnung']), {'factur-x.xml': files.cii()}))\n"
-			"result = einvoice_parser.read(content)\n"
+			f"result = einvoice_parser.read(bytes.fromhex('{content.hex()}'))\n"
 			"print(result.reason.value, result.found)\n"
 		)
 		self.assertTrue(answer.startswith("unreadable_pdf "), answer)

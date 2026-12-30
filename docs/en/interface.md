@@ -109,13 +109,14 @@ A date is read when its format is 102 (YYYYMMDD) or when it has no format; a tim
 
 ## PDF
 
-Bytes are a PDF when their first 1,024 bytes hold the mark `%PDF-`, unless they start as XML does (after an optional byte order mark and whitespace); every other input is parsed as XML. From a PDF (`einvoice_parser/pdf.py`):
+Bytes are a PDF when their first 1,024 bytes hold the mark `%PDF-`, unless they start as XML does (after an optional byte order mark and whitespace); every other input is parsed as XML. From a PDF (`einvoice_parser/_pdf.py`):
 
-- the embedded files whose names end in `.xml` are looked at, in any case: first the names the hybrid formats use, in the order `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (compared by the base name, so `dir/xrechnung.xml` counts), then any other; at most `MAX_EMBEDDED` (20) of them, and every file under a repeated name;
-- the first that is an e-invoice is read, with its findings; its name is `Reading.attachment`;
-- when none is, the refusal of the first one is the answer, with its name in `found`: the first is the XML the hybrid format declares, and a DOCTYPE in it must not be hidden behind a harmless later file;
-- each embedded file is checked against `MAX_BYTES` on its own, since what a PDF inflates to counts; one above it is refused as `too_large` and the next one is tried;
-- a PDF that only restricts printing or copying has an empty user password and is opened with it, also with AES; one that needs a password is `encrypted_pdf`.
+- the name tree of the embedded files is walked by hand: no node twice, at most 32 levels deep and 10,000 nodes, so that a tree that loops or nests without end is read as far as it goes;
+- the embedded files whose names end in `.xml` are taken, in any case: first the names the hybrid formats use, in the order `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (compared by the base name, so `dir/xrechnung.xml` counts), then any other; at most `MAX_EMBEDDED` (20) files in all, also when many carry one name;
+- they are inflated one at a time, only as far as needed: a file whose declared size (`/Params /Size`) is beyond `MAX_BYTES` is refused without being inflated, inflating stops at `MAX_BYTES`, and such a file is `too_large`; only the filter `FlateDecode` is inflated, also chained, and a file with another filter is `unreadable_pdf`;
+- the first file that reads without findings is the answer; when none does, the first that reads at all, with its findings; its name is `Reading.attachment`. A too large file ranked before it is the finding `skipped_embedded_file`;
+- when none reads, the refusal of the first one is the answer, with its name in `found`: the first is the XML the hybrid format declares, and a DOCTYPE in it must not be hidden behind a harmless later file;
+- a PDF that only restricts printing or copying has an empty user password and is opened with it; one encrypted with AES needs the package `cryptography` for that, and without it is `unreadable_pdf` with a `found` that names the package; one that needs a password is `encrypted_pdf`.
 
 `attached_names` answers nothing for a PDF; it names the documents an XML e-invoice says it is sent with.
 
