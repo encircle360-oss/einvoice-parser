@@ -121,6 +121,10 @@ Bytes are a PDF when their first 1,024 bytes hold the mark `%PDF-`, unless they 
 
 `attached_names` answers nothing for a PDF; it names the documents an XML e-invoice says it is sent with.
 
+## Code lists
+
+`einvoice_parser.codelists` holds the code lists the readers use, as far as they use them: `DOCUMENT_TYPES` (the invoice and credit note types of UNTDID 1001 in the code list of EN 16931, as Peppol BIS Billing 3.0 publishes it, and a few further types e-invoices carry; with `CREDIT_NOTES`), `VAT_CATEGORIES` (UNTDID 5305), `PAYMENT_MEANS` (UNTDID 4461, with `DEBIT_MEANS`, the means 49 and 59 to which EN 16931 ties the direct debit and which `Payment.direct_debit` uses), and `UNITS` and `unit_group` for the units of UN/ECE Recommendation 20 that all name one piece. Each code has the English name of its list. A document keeps every code raw, also one that is not in a table.
+
 ## A further format
 
 Each format is a module of `einvoice_parser/formats/` with a `FormatModule` named `FORMAT`: its syntax, a label, the qualified roots it recognises and its `read` function, which gets the root element and a `Findings` and returns the `Document` and the specification identifier. A format module needs nothing but `einvoice_parser.formats` (`FormatModule`, `Reader`, `Findings`) and `einvoice_parser.model`, no internal module. It is registered in `einvoice_parser/formats/__init__.py` by adding it to `REGISTRY`; nothing else changes. A format without a `read` function is recognised and refused with `unsupported_format` and its label; ZUGFeRD 1.0 (namespace `urn:ferd:CrossIndustryDocument:invoice:1p0`) is registered this way.

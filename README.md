@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development, with no release yet. The library reads UN/CEFACT CII and OASIS UBL, as XML or embedded in a PDF, through the interface `read` with its stable reason codes and findings; ZUGFeRD 1.0 is recognised and refused by name. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development, with no release yet. The library reads UN/CEFACT CII and OASIS UBL, as XML or embedded in a PDF, through the interface `read` with its stable reason codes and findings, and names the codes it reads in its code lists; ZUGFeRD 1.0 is recognised and refused by name. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -77,6 +77,10 @@ Each of them is read as an XML file or embedded in a PDF, under the names the hy
 | Peppol BIS Billing 3.0 | `peppol.eu:2017:poacc:billing` | |
 | BASIC, EXTENDED of ZUGFeRD 2 and Factur-X | `:basic`, `:extended` | |
 | MINIMUM, BASIC WL of ZUGFeRD 2 and Factur-X | `:minimum`, `:basicwl` | read, with the finding `reduced_profile` |
+
+## Interplay with the apps
+
+The model of `read` is the contract. The library knows no app: each app of ERP-Germany that reads e-invoices shapes the model into the data it stores, in its own code. `einvoice_parser.codelists` names the codes of the lists the readers use (document types, VAT categories, payment means, the units of a piece) in the English of the lists; the words an app shows are the app's.
 
 ## What it deliberately does not do
 

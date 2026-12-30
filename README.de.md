@@ -30,7 +30,7 @@ Der Name der Bibliothek nennt mit Absicht keinen Standard: Jedes Format ist ein 
 
 ## Stand
 
-In Entwicklung, noch ohne Release. Die Bibliothek liest UN/CEFACT CII und OASIS UBL, als XML oder in eine PDF eingebettet, über die Schnittstelle `read` mit ihren festen Gründen und Befunden; ZUGFeRD 1.0 wird erkannt und mit Namen abgelehnt. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
+In Entwicklung, noch ohne Release. Die Bibliothek liest UN/CEFACT CII und OASIS UBL, als XML oder in eine PDF eingebettet, über die Schnittstelle `read` mit ihren festen Gründen und Befunden, und nennt die Codes, die sie liest, in ihren Codelisten; ZUGFeRD 1.0 wird erkannt und mit Namen abgelehnt. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
 
 ## Voraussetzungen
 
@@ -77,6 +77,10 @@ Jedes davon wird als XML-Datei oder in eine PDF eingebettet gelesen, unter den N
 | Peppol BIS Billing 3.0 | `peppol.eu:2017:poacc:billing` | |
 | BASIC, EXTENDED von ZUGFeRD 2 und Factur-X | `:basic`, `:extended` | |
 | MINIMUM, BASIC WL von ZUGFeRD 2 und Factur-X | `:minimum`, `:basicwl` | gelesen, mit dem Befund `reduced_profile` |
+
+## Zusammenspiel mit den Apps
+
+Das Modell von `read` ist der Vertrag. Die Bibliothek kennt keine App: Jede App von ERP-Germany, die E-Rechnungen liest, formt das Modell in ihrem eigenen Code zu den Daten, die sie speichert. `einvoice_parser.codelists` nennt die Codes der Listen, die die Leser nutzen (Dokumentarten, Steuerkategorien, Zahlungsmittel, die Einheiten eines Stücks), im Englisch der Listen; die Wörter, die eine App zeigt, sind die der App.
 
 ## Was es bewusst nicht tut
 

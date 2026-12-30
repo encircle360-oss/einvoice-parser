@@ -121,6 +121,10 @@ Bytes sind eine PDF, wenn ihre ersten 1.024 Bytes die Marke `%PDF-` enthalten, e
 
 `attached_names` antwortet bei einer PDF mit nichts; es nennt die Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird.
 
+## Codelisten
+
+`einvoice_parser.codelists` enthält die Codelisten, die die Leser nutzen, so weit sie sie nutzen: `DOCUMENT_TYPES` (die Rechnungs- und Gutschriftsarten von UNTDID 1001 in der Codeliste von EN 16931, wie Peppol BIS Billing 3.0 sie veröffentlicht, und einige weitere Arten, die E-Rechnungen tragen; mit `CREDIT_NOTES`), `VAT_CATEGORIES` (UNTDID 5305), `PAYMENT_MEANS` (UNTDID 4461, mit `DEBIT_MEANS`, den Zahlungsmitteln 49 und 59, an die EN 16931 die Lastschrift bindet und die `Payment.direct_debit` nutzt) und `UNITS` und `unit_group` für die Einheiten nach UN/ECE Recommendation 20, die alle ein Stück bezeichnen. Jeder Code hat den englischen Namen seiner Liste. Ein Dokument behält jeden Code roh, auch einen, der in keiner Tabelle steht.
+
 ## Ein weiteres Format
 
 Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule` namens `FORMAT`: seine Syntax, eine Bezeichnung, die qualifizierten Wurzeln, die es erkennt, und seine Funktion `read`, die das Wurzelelement und ein `Findings` bekommt und das `Document` und die Spezifikationskennung zurückgibt. Ein Formatmodul braucht nichts als `einvoice_parser.formats` (`FormatModule`, `Reader`, `Findings`) und `einvoice_parser.model`, kein internes Modul. Registriert wird es in `einvoice_parser/formats/__init__.py`, indem es in `REGISTRY` aufgenommen wird; sonst ändert sich nichts. Ein Format ohne Funktion `read` wird erkannt und mit `unsupported_format` und seiner Bezeichnung abgelehnt; ZUGFeRD 1.0 (Namensraum `urn:ferd:CrossIndustryDocument:invoice:1p0`) ist so registriert.
