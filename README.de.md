@@ -30,7 +30,7 @@ Der Name der Bibliothek nennt mit Absicht keinen Standard: Jedes Format ist ein 
 
 ## Stand
 
-In Entwicklung, noch ohne Release. Es gibt die Schnittstelle `read` mit ihren festen Gründen und Befunden, das Datenmodell, das gehärtete Lesen von XML und das Verzeichnis der Formate, in dem ZUGFeRD 1.0 erkannt und mit Namen abgelehnt wird, und das Lesen von UN/CEFACT CII. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
+In Entwicklung, noch ohne Release. Die Bibliothek liest UN/CEFACT CII und OASIS UBL über die Schnittstelle `read` mit ihren festen Gründen und Befunden; ZUGFeRD 1.0 wird erkannt und mit Namen abgelehnt. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
 
 ## Voraussetzungen
 
