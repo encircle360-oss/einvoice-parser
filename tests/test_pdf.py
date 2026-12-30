@@ -2,6 +2,7 @@
 files and the limits. The cases are those the two readers the library replaces prove."""
 
 import io
+import time
 from typing import Any
 from unittest import TestCase, mock
 
@@ -9,9 +10,12 @@ from pypdf import PdfReader
 
 import einvoice_parser
 from einvoice_parser import _pdf as pdf
-from einvoice_parser.result import MAX_EMBEDDED, Reading, Reason, Refusal
+from einvoice_parser.result import MAX_BYTES, MAX_EMBEDDED, FindingCode, Reading, Reason, Refusal
+from tests.bounds import measured
 from tests.samples import compact as files
+from tests.samples import handmade
 from tests.samples import documents as samples
+from tests.test_interface import ENCODINGS_NOT_READ, declared
 
 
 def reading(content: bytes) -> Reading:
@@ -186,3 +190,159 @@ class RefusalTest(TestCase):
 		self.assertEqual(
 			reading(samples.pdf(*others, ("z-invoice.xml", samples.cii()))).attachment, "z-invoice.xml"
 		)
+
+
+class HostilePdfTest(TestCase):
+	"""PDFs built to exhaust memory or time: the reader takes the embedded files one at a time in their order,
+	refuses a file by its declared size before inflating it, stops inflating at the limit, and tries at most
+	MAX_EMBEDDED files."""
+
+	def test_a_bomb_under_the_known_name_is_too_large_and_the_next_file_is_read(self) -> None:
+		result = reading(
+			handmade.pdf(
+				[("factur-x.xml", handmade.bomb(70)), ("z.xml", handmade.stream(handmade.invoice()))]
+			)
+		)
+		self.assertEqual((result.document.number, result.attachment), ("R-1", "z.xml"))
+		self.assertEqual(
+			[(finding.code, finding.value) for finding in result.findings],
+			[(FindingCode.SKIPPED_EMBEDDED_FILE, "factur-x.xml")],
+		)
+
+	def test_a_bomb_alone_is_too_large(self) -> None:
+		found = refusal(handmade.pdf([("factur-x.xml", handmade.bomb(200))]))
+		self.assertEqual(found.reason, Reason.TOO_LARGE)
+		self.assertTrue(found.found.startswith("factur-x.xml: "))
+
+	def test_a_declared_size_beyond_the_limit_is_refused_before_inflating(self) -> None:
+		declared = handmade.stream(handmade.invoice(), size=MAX_BYTES + 1)
+		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", declared)])).reason, Reason.TOO_LARGE)
+		honest = handmade.stream(handmade.invoice(), size=len(handmade.invoice()))
+		self.assertEqual(reading(handmade.pdf([("factur-x.xml", honest)])).document.number, "R-1")
+
+	def test_a_valid_first_invoice_reads_whatever_follows_it(self) -> None:
+		files = [("factur-x.xml", handmade.stream(handmade.invoice(), deflate=1))]
+		files += [(f"f{index}.xml", handmade.bomb(70)) for index in range(10)]
+		self.assertEqual(reading(handmade.pdf(files)).document.number, "R-1")
+
+	def test_bombs_take_bounded_time_and_memory(self) -> None:
+		for files in (
+			"[('factur-x.xml', handmade.bomb(70))] * 10 + [('factur-x.xml', handmade.stream(handmade.invoice()))]",
+			"[(f'f{index}.xml', handmade.bomb(70)) for index in range(10)]",
+		):
+			with self.subTest(files=files[:40]):
+				seconds, mebibytes, answer = measured(
+					"import einvoice_parser\n"
+					"from tests.samples import handmade\n"
+					f"result = einvoice_parser.read(handmade.pdf({files}))\n"
+					"print(getattr(result, 'reason', 'read'))\n"
+				)
+				self.assertIn(answer, ("read", "too_large"))
+				self.assertLess(seconds, 20)
+				self.assertLess(mebibytes, 300)
+
+	def test_only_so_many_files_are_tried_also_under_one_name(self) -> None:
+		files = [("factur-x.xml", handmade.stream(b"<order/>"))] * MAX_EMBEDDED
+		files.append(("factur-x.xml", handmade.stream(handmade.invoice())))
+		self.assertEqual(refusal(handmade.pdf(files)).reason, Reason.NOT_AN_EINVOICE)
+		self.assertEqual(reading(handmade.pdf(files[1:])).document.number, "R-1")
+
+	def test_a_chain_of_filters_is_inflated_within_the_limit(self) -> None:
+		chained = handmade.stream(handmade.invoice(), deflate=50)
+		self.assertEqual(reading(handmade.pdf([("factur-x.xml", chained)])).document.number, "R-1")
+
+	def test_a_filter_the_reader_does_not_inflate_is_unreadable(self) -> None:
+		hex_stream = b"<< /Type /EmbeddedFile /Filter /ASCIIHexDecode /Length 4 >>\nstream\n3C61\nendstream"
+		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", hex_stream)])).reason, Reason.UNREADABLE_PDF)
+		broken = b"<< /Type /EmbeddedFile /Filter /FlateDecode /Length 4 >>\nstream\nnope\nendstream"
+		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", broken)])).reason, Reason.UNREADABLE_PDF)
+
+	def test_name_trees_that_loop_or_nest_deep_do_not_hang(self) -> None:
+		good = [("factur-x.xml", handmade.stream(handmade.invoice()))]
+		cases: dict[str, dict[int, bytes]] = {}
+		cycle = handmade.objects(good)
+		cycle[3], cycle[4], cycle[5] = (
+			b"<< /EmbeddedFiles 4 0 R >>",
+			b"<< /Kids [4 0 R 5 0 R] >>",
+			b"<< /Names [(factur-x.xml) 11 0 R] >>",
+		)
+		cases["cycle"] = cycle
+		mutual = handmade.objects(good)
+		mutual[3], mutual[4], mutual[5] = (
+			b"<< /EmbeddedFiles 4 0 R >>",
+			b"<< /Kids [5 0 R] >>",
+			b"<< /Kids [4 0 R] >>",
+		)
+		cases["mutual"] = mutual
+		deep = handmade.objects(good)
+		deep[3] = b"<< /EmbeddedFiles 100 0 R >>"
+		for number in range(100, 3100):
+			deep[number] = f"<< /Kids [{number + 1} 0 R] >>".encode()
+		deep[3100] = b"<< /Names [(factur-x.xml) 11 0 R] >>"
+		cases["deep"] = deep
+		for name, found in cases.items():
+			with self.subTest(tree=name):
+				started = time.perf_counter()
+				result = einvoice_parser.read(handmade.build(found))
+				self.assertLess(time.perf_counter() - started, 5)
+				self.assertIsInstance(result, Reading | Refusal)
+		self.assertEqual(reading(handmade.build(cycle)).document.number, "R-1")
+
+	def test_an_embedded_file_in_an_encoding_the_parser_cannot_read_is_no_xml(self) -> None:
+		for encoding in ENCODINGS_NOT_READ:
+			with self.subTest(encoding=encoding):
+				embedded = handmade.stream(declared(encoding, handmade.invoice()))
+				self.assertEqual(refusal(handmade.pdf([("factur-x.xml", embedded)])).reason, Reason.NOT_XML)
+
+	def test_hostile_payment_terms_in_a_small_pdf_take_linear_time(self) -> None:
+		terms = "#SKONTO#" * (MAX_BYTES // 9)
+		extra = (
+			"<SupplyChainTradeTransaction><ApplicableHeaderTradeSettlement><SpecifiedTradePaymentTerms><Description>"
+			+ terms
+			+ "</Description></SpecifiedTradePaymentTerms></ApplicableHeaderTradeSettlement></SupplyChainTradeTransaction>"
+		)
+		content = handmade.pdf([("factur-x.xml", handmade.stream(handmade.invoice(extra=extra), deflate=1))])
+		self.assertLess(len(content), 200_000)
+		started = time.perf_counter()
+		self.assertEqual(reading(content).document.number, "R-1")
+		self.assertLess(time.perf_counter() - started, 10)
+
+
+class SeveralInvoicesTest(TestCase):
+	"""Of several e-invoices in one PDF, the first that reads without findings wins; when none is clean, the first
+	that reads at all."""
+
+	def test_a_clean_invoice_after_one_with_findings_wins(self) -> None:
+		files = [
+			("factur-x.xml", handmade.stream(handmade.invoice(""))),
+			("z.xml", handmade.stream(handmade.invoice("R-2"))),
+		]
+		result = reading(handmade.pdf(files))
+		self.assertEqual((result.document.number, result.attachment, result.findings), ("R-2", "z.xml", ()))
+
+	def test_without_a_clean_one_the_first_that_reads_wins(self) -> None:
+		files = [
+			("factur-x.xml", handmade.stream(b"<order/>")),
+			("y.xml", handmade.stream(handmade.invoice(""))),
+			("z.xml", handmade.stream(handmade.invoice("", extra="<x/>"))),
+		]
+		result = reading(handmade.pdf(files))
+		self.assertEqual(
+			(result.attachment, [finding.code for finding in result.findings]),
+			("y.xml", [FindingCode.INCOMPLETE]),
+		)
+
+
+class WithoutCryptographyTest(TestCase):
+	def test_an_aes_encrypted_pdf_without_cryptography_is_unreadable_and_names_why(self) -> None:
+		seconds, _mebibytes, answer = measured(
+			"import sys\n"
+			"sys.modules['cryptography'] = None\n"
+			"import einvoice_parser\n"
+			"from tests.samples import compact as files\n"
+			"content = files.owner_locked(files.with_files(files.pdf(['Rechnung']), {'factur-x.xml': files.cii()}))\n"
+			"result = einvoice_parser.read(content)\n"
+			"print(result.reason.value, result.found)\n"
+		)
+		self.assertTrue(answer.startswith("unreadable_pdf "), answer)
+		self.assertIn("cryptography", answer)
