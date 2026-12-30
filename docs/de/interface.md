@@ -75,8 +75,8 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 | `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
 | `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
 | `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
-| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<Haupt>.<Neben>` (ab XRechnung 2.3), `urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_<Haupt>.<Neben>` (XRechnung 1.2 bis 2.2) |
-| `xrechnung-extension` | die Kennung von XRechnung, gefolgt von `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<Haupt>.<Neben>`, oder für XRechnung 1.2 bis 2.2 von `#conformant#urn:xoev-de:kosit:extension:xrechnung_<Haupt>.<Neben>` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<Haupt>.<Neben>` (ab XRechnung 3.0), `urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_<Haupt>.<Neben>` (XRechnung 1.2 bis 2.3) |
+| `xrechnung-extension` | die Kennung von XRechnung, gefolgt von `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<Haupt>.<Neben>`, oder für XRechnung 1.2 bis 2.3 von `#conformant#urn:xoev-de:kosit:extension:xrechnung_<Haupt>.<Neben>` |
 | `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
 | `unknown` | jede andere Kennung, die wie geschrieben in `specification` bleibt |
 

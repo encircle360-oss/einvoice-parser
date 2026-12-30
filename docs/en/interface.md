@@ -75,8 +75,8 @@ A reading may carry findings: what keeps its data from being complete. The data 
 | `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
 | `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
 | `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
-| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<major>.<minor>` (from XRechnung 2.3 on), `urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_<major>.<minor>` (XRechnung 1.2 to 2.2) |
-| `xrechnung-extension` | the XRechnung identifier followed by `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<major>.<minor>`, or for XRechnung 1.2 to 2.2 by `#conformant#urn:xoev-de:kosit:extension:xrechnung_<major>.<minor>` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<major>.<minor>` (from XRechnung 3.0 on), `urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_<major>.<minor>` (XRechnung 1.2 to 2.3) |
+| `xrechnung-extension` | the XRechnung identifier followed by `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<major>.<minor>`, or for XRechnung 1.2 to 2.3 by `#conformant#urn:xoev-de:kosit:extension:xrechnung_<major>.<minor>` |
 | `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
 | `unknown` | any other identifier, which stays in `specification` as written |
 
