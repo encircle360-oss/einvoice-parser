@@ -5,7 +5,7 @@ Coding agents may work on this project, for maintainers and contributors alike. 
 ## What an agent needs to know
 
 - **Project:** a plain Python library, Python 3.14, tabs, `ruff`, `mypy --strict`. It reads e-invoices from bytes into exact data and depends on no framework and on no app; the apps of ERP-Germany depend on it, never the other way round.
-- **Structure:** the package is `einvoice_parser/`; the tests are in `tests/`, with the invented documents they read in `tests/samples/`. How the parts fit together is described in [docs/en/interface.md](docs/en/interface.md), the views for the apps in [docs/en/views.md](docs/en/views.md). `tests/apps/` holds the interfaces of the apps' former readers, built on the views, so that their test files run against the library.
+- **Structure:** the package is `einvoice_parser/`; the tests are in `tests/`, with the invented documents they read in `tests/samples/`. How the parts fit together is described in [docs/en/interface.md](docs/en/interface.md).
 - **Tests:** `pytest --cov` covers the package to 100 % line and branch coverage. No test reaches the network, the file system outside the repository or the real date.
 - **Languages:** code, comments, commit messages and pull requests are English. The documentation is English with a German mirror; `tests/test_docs.py` fails when they drift apart.
 - **Commits:** English, imperative, lower case, without prefixes and without trailers, completing "If applied, this commit will …".
@@ -16,8 +16,8 @@ Coding agents may work on this project, for maintainers and contributors alike. 
 2. **Never raise on input.** Whatever bytes come in, the answer is a reading or a refusal with a reason code of `Reason`.
 3. **Nothing from outside.** No network, no file system, no DOCTYPE, no entity expansion.
 4. **Money is exact.** Amounts and quantities are `Decimal`, never `float`, and are never rounded.
-5. **Reason codes are stable.** A code, once published, keeps its spelling and meaning; the views map the codes to what their consumers know.
-6. **A view keeps its keys.** The views reproduce the data shapes their consumers store; a change to a key or a value needs a reason in the pull request and an entry in both changelogs.
+5. **Reason codes are stable.** A reason, finding, syntax or profile value, once published, keeps its spelling and meaning.
+6. **The model is the contract.** The library knows no consumer and no app; a consumer shapes the neutral model into its own data in its own code. A change to the model needs a reason in the pull request and an entry in both changelogs.
 7. **No real data.** No real names, companies, IBANs, amounts, identifiers or host names in code, tests or fixtures. Test data is invented; addresses use `example.com`, IBANs the invented bank code 12345678.
 8. **One pull request, one topic.** Documentation in both languages and the entry in both changelogs come in the same pull request.
 9. **Pinned tools.** Development tools are pinned exactly in `requirements-dev.txt`, actions by commit SHA with the version as a comment; the dependencies of the library are ranges that the pins lie inside.

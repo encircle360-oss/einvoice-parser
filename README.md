@@ -18,7 +18,7 @@ Part of [ERP-Germany](https://github.com/encircle360-oss/erp-germany), the free 
 
 </div>
 
-> **Status: in development.** The library is being built in its first pull requests; nothing is released yet. [More on the status](#status)
+> **Status: in development, no release yet.** The interface and the data model may still change before the first release. [More on the status](#status)
 
 ## What it does
 
@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development. What exists: the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name, the reading of UN/CEFACT CII and OASIS UBL, as XML or embedded in a PDF, and the two views that give Bankbote and Automatisierungsbote their data in the shapes they store today. There is no release yet. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development, with no release yet. The library reads UN/CEFACT CII and OASIS UBL, as XML or embedded in a PDF, through the interface `read` with its stable reason codes and findings; ZUGFeRD 1.0 is recognised and refused by name. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -58,7 +58,7 @@ else:
 	print(result.document.number, result.document.totals.gross)
 ```
 
-What `read` answers, every reason code and every finding are described under [Interface](docs/en/interface.md).
+What `read` answers, every reason code and every finding are described under [Interface](docs/en/interface.md). The stable surface of the library is what `einvoice_parser.__all__` names, together with `einvoice_parser.formats` for registering a format; modules whose names start with an underscore are internal and may change at any time.
 
 ## Supported formats and profiles
 
@@ -78,10 +78,6 @@ Each of them is read as an XML file or embedded in a PDF, under the names the hy
 | BASIC, EXTENDED of ZUGFeRD 2 and Factur-X | `:basic`, `:extended` | |
 | MINIMUM, BASIC WL of ZUGFeRD 2 and Factur-X | `:minimum`, `:basicwl` | read, with the finding `reduced_profile` |
 
-## Interplay with the apps
-
-Bankbote and the documents pack of Automatisierungsbote each store e-invoice data in a shape of their own. Two views derived from the full result give them exactly those shapes, with unchanged keys: `einvoice_parser.views.document_data` for Bankbote (strict: it refuses where Bankbote refused) and `einvoice_parser.views.structure` for the documents pack (tolerant). What they answer, and the few values that change against the readers they replace, is described under [Views for the apps](docs/en/views.md).
-
 ## What it deliberately does not do
 
 - **No writing.** It reads e-invoices; it does not create or change them.
@@ -91,14 +87,13 @@ Bankbote and the documents pack of Automatisierungsbote each store e-invoice dat
 ## Dependencies
 
 - **pypdf**, the PDF library both readers it replaces already use, to find the XML a PDF carries. Asked for as `>=6.21.4,<8`, so that it resolves beside the exact pin of Frappe 16.
-- **cryptography**, with which pypdf opens a PDF encrypted with AES whose user password is empty (a PDF that only restricts printing or copying). Frappe installs it anyway.
+- **cryptography**, with which pypdf decrypts AES-encrypted PDFs: a PDF that only restricts printing or copying is encrypted, often with AES, and has an empty user password, so its e-invoice is readable. Without the package such a PDF is refused as `unreadable_pdf`, and `found` names the package. Frappe installs it anyway.
 
 The XML is parsed with expat from the standard library.
 
 ## Documentation
 
 - [Interface](docs/en/interface.md)
-- [Views for the apps](docs/en/views.md)
 - [Changelog](CHANGELOG.md)
 - [Disclaimer](docs/disclaimer.md)
 

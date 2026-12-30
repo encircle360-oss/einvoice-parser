@@ -11,7 +11,7 @@ This page describes what a consumer of the library calls and what it gets back. 
 - a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"` or `"pdf"`), the name of the embedded `attachment` it was read from (`""` for an XML file) and its `findings`;
 - a `Refusal`: a `reason` (a `Reason`) and what was `found` instead.
 
-It never raises on its input, whatever it is, and it touches neither the network nor the file system.
+It never raises, whatever its input: what the library does not foresee is a refusal `internal_error` that names the error. It touches neither the network nor the file system. The stable surface is what `einvoice_parser.__all__` names and `einvoice_parser.formats`; modules whose names start with an underscore are internal.
 
 ```python
 import einvoice_parser
@@ -33,8 +33,9 @@ A refusal means there is no document to read. The values of `Reason` are stable;
 
 | Reason | When | `found` |
 |---|---|---|
-| `too_large` | more than `MAX_BYTES` (10 MiB), or not `bytes` or `bytearray` at all | the size, or the type |
-| `not_xml` | no well-formed XML | the error of the parser |
+| `not_bytes` | not `bytes` or `bytearray` | the type |
+| `too_large` | more than `MAX_BYTES` (10 MiB), or XML with more than `MAX_ELEMENTS` (500,000) elements | the size, or the limit |
+| `not_xml` | no well-formed XML, or XML in a declared encoding the parser cannot read (a multi-byte encoding such as Shift JIS, a codec that is no text encoding, an unknown name) | the error of the parser |
 | `doctype` | an XML document with a DOCTYPE | the name the DOCTYPE declares |
 | `too_deep` | elements nested deeper than `MAX_DEPTH` (256) | the limit |
 | `not_an_einvoice` | well-formed XML whose root no registered format knows | the root as `{namespace}name` |
@@ -42,6 +43,7 @@ A refusal means there is no document to read. The values of `Reason` are stable;
 | `unreadable_pdf` | a PDF that cannot be opened | the error of the PDF library |
 | `encrypted_pdf` | a PDF that needs a password to be opened | |
 | `no_embedded_xml` | a PDF that carries no embedded file ending in `.xml` | the names of the other embedded files |
+| `internal_error` | the library failed in a way it does not foresee; please report it with an invented document | the error |
 
 The root is recognised by its full namespace, not by its local name alone: `<Invoice xmlns="urn:example:other"/>` is no e-invoice.
 
@@ -52,9 +54,12 @@ A reading may carry findings: what keeps its data from being complete. The data 
 | Code | When |
 |---|---|
 | `incomplete` | the document has neither a number nor a gross amount |
-| `unreadable_amount` | an amount, quantity or rate is no finite decimal number, or has more than 40 places before or after its point |
+| `unreadable_amount` | an amount, quantity or rate is no decimal as xs:decimal writes it (an optional sign, ASCII digits, an optional point with digits: no exponent, no decimal comma, no digit separator, no other digits), or has more than 40 digits before or after its point |
 | `too_many_lines` | more than `MAX_LINES` (1,000) lines; all of them are read |
 | `reduced_profile` | the document declares a profile below EN 16931 (MINIMUM or BASIC WL) |
+| `unreadable_date` | a date is no valid date (such as `20270230`), or a CII date has a format other than 102 |
+| `invalid_country` | a country is no code of two letters; `Address.country` is `""`, `Address.country_text` keeps what the document says |
+| `skipped_embedded_file` | an embedded XML of a PDF ranked before the one read was passed over because it is too large |
 
 ## The data
 
@@ -62,7 +67,19 @@ A reading may carry findings: what keeps its data from being complete. The data 
 
 ## Format and profile
 
-`Reading.format` says what the document is: its `syntax`, the local name of its `root`, the `specification` identifier it declares and the `profile` the library recognises in it (`en16931`, `xrechnung`, `xrechnung-extension`, `peppol-bis-billing-3`, `basic`, `extended`, `basic-wl`, `minimum`, or `""` for one it does not know). Every profile is read the same way.
+`Reading.format` says what the document is: its `syntax` (`Syntax.CII`, `Syntax.UBL`), the local name of its `root`, the `specification` identifier it declares, as written, and the `profile` that identifier names (a `Profile`, values stable). The profile is looked up in an exact table; every profile is read the same way.
+
+| Profile | Specification identifier |
+|---|---|
+| `en16931` | `urn:cen.eu:en16931:2017`; the early Factur-X form `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931` |
+| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic` |
+| `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
+| `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
+| `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<major>.<minor>` |
+| `xrechnung-extension` | the XRechnung identifier followed by `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<major>.<minor>` |
+| `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
+| `unknown` | any other identifier, which stays in `specification` as written |
 
 ## CII
 
@@ -75,29 +92,31 @@ A reading may carry findings: what keeps its data from being complete. The data 
 - every means code; every payee account a means lists, also one that names only a BIC (`Payment.accounts`), and those with an IBAN or another account number (`Payment.credit_transfers`); mandate, creditor identifier and debited account, and the direct debit they make (`Payment.direct_debit`);
 - the early payment discounts: the structured terms (`ApplicableTradePaymentDiscountTerms`) or, without them, the lines `#SKONTO#TAGE=…#PROZENT=…#BASISBETRAG=…#` of the payment terms, with a decimal point or comma; `Payment.terms` is the payment terms without those lines, `Payment.terms_text` the payment terms as written.
 
-A date is read when its format is 102 (YYYYMMDD) or when it has no format; a time or zone after the date is ignored.
+A date is read when its format is 102 (YYYYMMDD) or when it has no format; a time or zone after the date is ignored, and a date in another format or that is no valid date is the finding `unreadable_date`. Of two `TaxTotalAmount` (an invoice whose VAT is also stated in the accounting currency), the one whose `currencyID` is the `InvoiceCurrencyCode` is the VAT total (BT-110), the other `Totals.vat_accounting` with its currency (BT-111, BT-6); the standard prescribes no order.
 
 ## UBL
 
 `einvoice_parser/formats/ubl.py` reads OASIS UBL 2.1 Invoice and CreditNote by the paths of the syntax binding of EN 16931, into the same model and with the same detail as CII. What differs:
 
 - the name of a party is its registration name, else its trade name; the trade name is kept apart when it differs;
-- a PartyIdentification of the scheme `SEPA` (in any case) is no identifier of the party: the first one that is not empty is the creditor identifier of the payment;
+- a PartyIdentification of the scheme `SEPA` (in any case) is no identifier of the party: the first one that is not empty, of the PayeeParty and then of the seller, is the creditor identifier of the payment (BT-90; Peppol BIS Billing 3.0 places it in either, see [PayeeParty](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-PayeeParty/cac-PartyIdentification/cbc-ID/) and [AccountingSupplierParty](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-AccountingSupplierParty/cac-Party/cac-PartyIdentification/cbc-ID/));
+- the project reference (BT-11) is ProjectReference, and in a credit note, which has none, the AdditionalDocumentReference whose DocumentTypeCode is `50` ([Peppol BIS Billing 3.0, credit note](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-creditnote/cac-AdditionalDocumentReference/cbc-DocumentTypeCode/));
 - the VAT identifier is the first CompanyID of the tax scheme `VAT` that is not empty, the tax number the first of any other named scheme, so that an empty later entry cannot blank a value;
 - the address lines are StreetName, AdditionalStreetName and AddressLine; the party delivered to is the name of the DeliveryParty with the address of the DeliveryLocation;
 - an account is an IBAN when its number has the shape of one, else another account number; every PayeeFinancialAccount is listed, also one without a number, and the bank name is read;
 - the payment reference, the mandate and the debited account are the first of all payment means that are given; the due date is DueDate, else the first PaymentDueDate of a means;
-- the VAT total is the one of the first TaxTotal; a second TaxTotal in the accounting currency is not the VAT.
+- of two TaxTotal (an invoice whose VAT is also stated in the accounting currency), the one whose TaxAmount is in the DocumentCurrencyCode, else the one with the subtotals, is the VAT total (BT-110); the other is `Totals.vat_accounting` with its currency (BT-111, BT-6). The standard prescribes no order.
 
 ## PDF
 
-Bytes are a PDF when their first 1,024 bytes hold the mark `%PDF-`, unless they start as XML does (after an optional byte order mark and whitespace); every other input is parsed as XML. From a PDF (`einvoice_parser/pdf.py`):
+Bytes are a PDF when their first 1,024 bytes hold the mark `%PDF-`, unless they start as XML does (after an optional byte order mark and whitespace); every other input is parsed as XML. From a PDF (`einvoice_parser/_pdf.py`):
 
-- the embedded files whose names end in `.xml` are looked at, in any case: first the names the hybrid formats use, in the order `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (compared by the base name, so `dir/xrechnung.xml` counts), then any other; at most `MAX_EMBEDDED` (20) of them, and every file under a repeated name;
-- the first that is an e-invoice is read, with its findings; its name is `Reading.attachment`;
-- when none is, the refusal of the first one is the answer, with its name in `found`: the first is the XML the hybrid format declares, and a DOCTYPE in it must not be hidden behind a harmless later file;
-- each embedded file is checked against `MAX_BYTES` on its own, since what a PDF inflates to counts; one above it is refused as `too_large` and the next one is tried;
-- a PDF that only restricts printing or copying has an empty user password and is opened with it, also with AES; one that needs a password is `encrypted_pdf`.
+- the name tree of the embedded files is walked by hand: no node twice, at most 32 levels deep and 10,000 nodes, so that a tree that loops or nests without end is read as far as it goes;
+- the embedded files whose names end in `.xml` are taken, in any case: first the names the hybrid formats use, in the order `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (compared by the base name, so `dir/xrechnung.xml` counts), then any other; at most `MAX_EMBEDDED` (20) files in all, also when many carry one name;
+- they are inflated one at a time, only as far as needed: a file whose declared size (`/Params /Size`) is beyond `MAX_BYTES` is refused without being inflated, inflating stops at `MAX_BYTES`, and such a file is `too_large`; only the filter `FlateDecode` is inflated, also chained, and a file with another filter is `unreadable_pdf`;
+- the first file that reads without findings is the answer; when none does, the first that reads at all, with its findings; its name is `Reading.attachment`. A too large file ranked before it is the finding `skipped_embedded_file`;
+- when none reads, the refusal of the first one is the answer, with its name in `found`: the first is the XML the hybrid format declares, and a DOCTYPE in it must not be hidden behind a harmless later file;
+- a PDF that only restricts printing or copying has an empty user password and is opened with it; one encrypted with AES needs the package `cryptography` for that, and without it is `unreadable_pdf` with a `found` that names the package; one that needs a password is `encrypted_pdf`.
 
 `attached_names` answers nothing for a PDF; it names the documents an XML e-invoice says it is sent with.
 
@@ -107,4 +126,4 @@ Each format is a module of `einvoice_parser/formats/` with a `FormatModule` name
 
 ## Safety
 
-XML is parsed with expat from the standard library. A DOCTYPE is refused as soon as it starts, so no entity, internal or external, is ever declared, expanded or fetched; every encoding expat knows is parsed, so a DOCTYPE in UTF-16 is refused as well.
+XML is parsed with expat from the standard library. A DOCTYPE is refused as soon as it starts, so no entity, internal or external, is ever declared, expanded or fetched; every encoding expat reads is parsed, so a DOCTYPE in UTF-16 is refused as well. Elements are looked up through an index of each element's children, built once, so that a document with very many children takes no longer than its size. The regular expressions of the library are anchored and have no nested repetition, and the payment terms are split by hand, so that no input makes them take more than linear time.

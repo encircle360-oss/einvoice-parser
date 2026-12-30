@@ -323,7 +323,7 @@ def cii_reverse_charge(number: str = "AT-2027-0007", issue: str = "20270115", du
 				"ram:ApplicableHeaderTradeAgreement",
 				x(
 					"ram:SellerTradeParty",
-					x("ram:Name", "Alpen Werkzeug GmbH"),
+					x("ram:Name", "Muster Werkzeug GmbH"),
 					x(
 						"ram:PostalTradeAddress",
 						x("ram:PostcodeCode", "1010"),

@@ -11,7 +11,7 @@ Diese Seite beschreibt, was ein Nutzer der Bibliothek aufruft und was er zurück
 - einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"` oder `"pdf"`), der Name der eingebetteten Datei, aus der es gelesen wurde (`attachment`, `""` bei einer XML-Datei), und seine `findings` (Befunde);
 - einer `Refusal` (Ablehnung): ein `reason` (ein `Reason`) und was stattdessen gefunden wurde (`found`).
 
-Es wirft bei keiner Eingabe eine Ausnahme, was immer sie ist, und greift weder auf das Netz noch auf das Dateisystem zu.
+Es wirft keine Ausnahme, was immer die Eingabe ist: was die Bibliothek nicht vorhersieht, ist eine Ablehnung `internal_error`, die den Fehler nennt. Es greift weder auf das Netz noch auf das Dateisystem zu. Die feste Oberfläche ist, was `einvoice_parser.__all__` nennt, und `einvoice_parser.formats`; Module, deren Namen mit einem Unterstrich beginnen, sind intern.
 
 ```python
 import einvoice_parser
@@ -33,8 +33,9 @@ Eine Ablehnung heißt, dass es kein Dokument zu lesen gibt. Die Werte von `Reaso
 
 | Grund | Wann | `found` |
 |---|---|---|
-| `too_large` | mehr als `MAX_BYTES` (10 MiB), oder gar nicht `bytes` oder `bytearray` | die Größe oder der Typ |
-| `not_xml` | kein wohlgeformtes XML | der Fehler des Parsers |
+| `not_bytes` | nicht `bytes` oder `bytearray` | der Typ |
+| `too_large` | mehr als `MAX_BYTES` (10 MiB), oder XML mit mehr als `MAX_ELEMENTS` (500.000) Elementen | die Größe oder die Grenze |
+| `not_xml` | kein wohlgeformtes XML, oder XML in einer erklärten Kodierung, die der Parser nicht liest (eine Mehrbyte-Kodierung wie Shift JIS, ein Codec, der keine Textkodierung ist, ein unbekannter Name) | der Fehler des Parsers |
 | `doctype` | ein XML-Dokument mit DOCTYPE | der Name, den die DOCTYPE erklärt |
 | `too_deep` | Elemente tiefer verschachtelt als `MAX_DEPTH` (256) | die Grenze |
 | `not_an_einvoice` | wohlgeformtes XML, dessen Wurzel kein registriertes Format kennt | die Wurzel als `{Namensraum}Name` |
@@ -42,6 +43,7 @@ Eine Ablehnung heißt, dass es kein Dokument zu lesen gibt. Die Werte von `Reaso
 | `unreadable_pdf` | eine PDF, die sich nicht öffnen lässt | der Fehler der PDF-Bibliothek |
 | `encrypted_pdf` | eine PDF, die zum Öffnen ein Passwort braucht | |
 | `no_embedded_xml` | eine PDF ohne eingebettete Datei auf `.xml` | die Namen der anderen eingebetteten Dateien |
+| `internal_error` | die Bibliothek ist auf eine Weise gescheitert, die sie nicht vorhersieht; bitte mit einem erfundenen Dokument melden | der Fehler |
 
 Die Wurzel wird an ihrem vollen Namensraum erkannt, nicht allein an ihrem lokalen Namen: `<Invoice xmlns="urn:example:other"/>` ist keine E-Rechnung.
 
@@ -52,9 +54,12 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 | Code | Wann |
 |---|---|
 | `incomplete` | das Dokument hat weder eine Nummer noch einen Bruttobetrag |
-| `unreadable_amount` | ein Betrag, eine Menge oder ein Satz ist keine endliche Dezimalzahl oder hat mehr als 40 Stellen vor oder nach dem Komma |
+| `unreadable_amount` | ein Betrag, eine Menge oder ein Satz ist keine Dezimalzahl, wie xs:decimal sie schreibt (ein mögliches Vorzeichen, ASCII-Ziffern, ein möglicher Punkt mit Ziffern: kein Exponent, kein Dezimalkomma, kein Zifferntrenner, keine anderen Ziffern), oder hat mehr als 40 Ziffern vor oder nach dem Punkt |
 | `too_many_lines` | mehr als `MAX_LINES` (1.000) Positionen; alle werden gelesen |
 | `reduced_profile` | das Dokument erklärt ein Profil unterhalb von EN 16931 (MINIMUM oder BASIC WL) |
+| `unreadable_date` | ein Datum ist kein gültiges Datum (etwa `20270230`), oder ein CII-Datum hat ein anderes Format als 102 |
+| `invalid_country` | ein Land ist kein Code aus zwei Buchstaben; `Address.country` ist `""`, `Address.country_text` behält, was das Dokument sagt |
+| `skipped_embedded_file` | ein eingebettetes XML einer PDF, das vor dem gelesenen kam, wurde übergangen, weil es zu groß ist |
 
 ## Die Daten
 
@@ -62,7 +67,19 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 
 ## Format und Profil
 
-`Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt (`specification`), und das Profil, das die Bibliothek darin erkennt (`profile`: `en16931`, `xrechnung`, `xrechnung-extension`, `peppol-bis-billing-3`, `basic`, `extended`, `basic-wl`, `minimum` oder `""` für ein unbekanntes). Jedes Profil wird gleich gelesen.
+`Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`: `Syntax.CII`, `Syntax.UBL`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt, wie geschrieben (`specification`), und das Profil, das diese Kennung nennt (`profile`, ein `Profile`, Werte fest). Das Profil wird in einer genauen Tabelle nachgeschlagen; jedes Profil wird gleich gelesen.
+
+| Profil | Spezifikationskennung |
+|---|---|
+| `en16931` | `urn:cen.eu:en16931:2017`; die frühe Form von Factur-X `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931` |
+| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic` |
+| `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
+| `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
+| `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<Haupt>.<Neben>` |
+| `xrechnung-extension` | die Kennung von XRechnung, gefolgt von `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<Haupt>.<Neben>` |
+| `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
+| `unknown` | jede andere Kennung, die wie geschrieben in `specification` bleibt |
 
 ## CII
 
@@ -75,29 +92,31 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 - jeden Code eines Zahlungsmittels; jedes Empfängerkonto, das ein Zahlungsmittel nennt, auch eines nur mit BIC (`Payment.accounts`), und die mit IBAN oder anderer Kontonummer (`Payment.credit_transfers`); Mandat, Gläubiger-Identifikationsnummer und belastetes Konto und die Lastschrift, die sie ergeben (`Payment.direct_debit`);
 - die Skonti: die strukturierten Bedingungen (`ApplicableTradePaymentDiscountTerms`) oder, ohne sie, die Zeilen `#SKONTO#TAGE=…#PROZENT=…#BASISBETRAG=…#` der Zahlungsbedingungen, mit Dezimalpunkt oder -komma; `Payment.terms` sind die Zahlungsbedingungen ohne diese Zeilen, `Payment.terms_text` die Zahlungsbedingungen wie geschrieben.
 
-Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; eine Uhrzeit oder Zone hinter dem Datum wird übergangen.
+Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; eine Uhrzeit oder Zone hinter dem Datum wird übergangen, und ein Datum in einem anderen Format oder eines, das kein gültiges Datum ist, ist der Befund `unreadable_date`. Von zwei `TaxTotalAmount` (eine Rechnung, deren Umsatzsteuer auch in der Buchungswährung angegeben ist) ist das, dessen `currencyID` der `InvoiceCurrencyCode` ist, die Umsatzsteuer gesamt (BT-110), das andere `Totals.vat_accounting` mit seiner Währung (BT-111, BT-6); der Standard schreibt keine Reihenfolge vor.
 
 ## UBL
 
 `einvoice_parser/formats/ubl.py` liest OASIS UBL 2.1 Invoice und CreditNote nach den Pfaden der Syntaxbindung von EN 16931, in dasselbe Modell und mit derselben Tiefe wie CII. Was sich unterscheidet:
 
 - der Name einer Partei ist ihr eingetragener Name, sonst ihr Handelsname; der Handelsname bleibt getrennt, wenn er abweicht;
-- eine PartyIdentification des Schemas `SEPA` (in jeder Schreibung) ist keine Kennung der Partei: die erste, die nicht leer ist, ist die Gläubiger-Identifikationsnummer der Zahlung;
+- eine PartyIdentification des Schemas `SEPA` (in jeder Schreibung) ist keine Kennung der Partei: die erste, die nicht leer ist, der PayeeParty und dann des Verkäufers, ist die Gläubiger-Identifikationsnummer der Zahlung (BT-90; Peppol BIS Billing 3.0 setzt sie in eine von beiden, siehe [PayeeParty](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-PayeeParty/cac-PartyIdentification/cbc-ID/) und [AccountingSupplierParty](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-AccountingSupplierParty/cac-Party/cac-PartyIdentification/cbc-ID/));
+- die Projektreferenz (BT-11) ist ProjectReference und in einer Gutschrift, die keine hat, die AdditionalDocumentReference mit dem DocumentTypeCode `50` ([Peppol BIS Billing 3.0, Gutschrift](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-creditnote/cac-AdditionalDocumentReference/cbc-DocumentTypeCode/));
 - die USt-IdNr. ist die erste CompanyID des Steuerschemas `VAT`, die nicht leer ist, die Steuernummer die erste eines anderen benannten Schemas, sodass ein leerer späterer Eintrag keinen Wert löscht;
 - die Anschriftszeilen sind StreetName, AdditionalStreetName und AddressLine; die belieferte Partei ist der Name der DeliveryParty mit der Anschrift der DeliveryLocation;
 - ein Konto ist eine IBAN, wenn seine Nummer die Form einer hat, sonst eine andere Kontonummer; jedes PayeeFinancialAccount wird aufgeführt, auch eines ohne Nummer, und der Name der Bank wird gelesen;
 - Zahlungsreferenz, Mandat und belastetes Konto sind die ersten, die ein Zahlungsmittel angibt; das Fälligkeitsdatum ist DueDate, sonst das erste PaymentDueDate eines Zahlungsmittels;
-- die Umsatzsteuer gesamt ist die des ersten TaxTotal; ein zweites TaxTotal in der Buchungswährung ist nicht die Umsatzsteuer.
+- von zwei TaxTotal (eine Rechnung, deren Umsatzsteuer auch in der Buchungswährung angegeben ist) ist das, dessen TaxAmount in der DocumentCurrencyCode steht, sonst das mit den Teilsummen, die Umsatzsteuer gesamt (BT-110); das andere ist `Totals.vat_accounting` mit seiner Währung (BT-111, BT-6). Der Standard schreibt keine Reihenfolge vor.
 
 ## PDF
 
-Bytes sind eine PDF, wenn ihre ersten 1.024 Bytes die Marke `%PDF-` enthalten, es sei denn, sie beginnen wie XML (nach einer möglichen Byte-Order-Mark und Leerraum); jede andere Eingabe wird als XML gelesen. Aus einer PDF (`einvoice_parser/pdf.py`):
+Bytes sind eine PDF, wenn ihre ersten 1.024 Bytes die Marke `%PDF-` enthalten, es sei denn, sie beginnen wie XML (nach einer möglichen Byte-Order-Mark und Leerraum); jede andere Eingabe wird als XML gelesen. Aus einer PDF (`einvoice_parser/_pdf.py`):
 
-- angesehen werden die eingebetteten Dateien, deren Namen auf `.xml` enden, in jeder Schreibung: zuerst die Namen der hybriden Formate in der Reihenfolge `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (verglichen am Dateinamen ohne Pfad, sodass `dir/xrechnung.xml` zählt), dann jede andere; höchstens `MAX_EMBEDDED` (20) davon, und jede Datei unter einem wiederholten Namen;
-- die erste, die eine E-Rechnung ist, wird gelesen, mit ihren Befunden; ihr Name ist `Reading.attachment`;
-- ist keine eine, ist die Ablehnung der ersten die Antwort, mit ihrem Namen in `found`: die erste ist das XML, das das hybride Format erklärt, und eine DOCTYPE darin darf nicht hinter einer harmlosen späteren Datei verschwinden;
-- jede eingebettete Datei wird für sich gegen `MAX_BYTES` geprüft, da zählt, worauf eine PDF sich entpackt; eine darüber wird als `too_large` abgelehnt, und die nächste wird versucht;
-- eine PDF, die nur Drucken oder Kopieren einschränkt, hat ein leeres Benutzerpasswort und wird damit geöffnet, auch mit AES; eine, die ein Passwort braucht, ist `encrypted_pdf`.
+- der Namensbaum der eingebetteten Dateien wird von Hand durchlaufen: kein Knoten zweimal, höchstens 32 Ebenen tief und 10.000 Knoten, sodass ein Baum, der sich im Kreis dreht oder ohne Ende verschachtelt ist, so weit gelesen wird, wie er reicht;
+- genommen werden die eingebetteten Dateien, deren Namen auf `.xml` enden, in jeder Schreibung: zuerst die Namen der hybriden Formate in der Reihenfolge `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (verglichen am Dateinamen ohne Pfad, sodass `dir/xrechnung.xml` zählt), dann jede andere; höchstens `MAX_EMBEDDED` (20) Dateien insgesamt, auch wenn viele denselben Namen tragen;
+- sie werden einzeln entpackt, nur so weit wie nötig: eine Datei, deren erklärte Größe (`/Params /Size`) über `MAX_BYTES` liegt, wird abgelehnt, ohne entpackt zu werden, das Entpacken endet bei `MAX_BYTES`, und eine solche Datei ist `too_large`; entpackt wird nur der Filter `FlateDecode`, auch verkettet, und eine Datei mit einem anderen Filter ist `unreadable_pdf`;
+- die erste Datei, die sich ohne Befund liest, ist die Antwort; gibt es keine, die erste, die sich überhaupt liest, mit ihren Befunden; ihr Name ist `Reading.attachment`. Eine zu große Datei, die vor ihr kam, ist der Befund `skipped_embedded_file`;
+- liest sich keine, ist die Ablehnung der ersten die Antwort, mit ihrem Namen in `found`: die erste ist das XML, das das hybride Format erklärt, und eine DOCTYPE darin darf nicht hinter einer harmlosen späteren Datei verschwinden;
+- eine PDF, die nur Drucken oder Kopieren einschränkt, hat ein leeres Benutzerpasswort und wird damit geöffnet; eine mit AES verschlüsselte braucht dafür das Paket `cryptography` und ist ohne es `unreadable_pdf` mit einem `found`, das das Paket nennt; eine, die ein Passwort braucht, ist `encrypted_pdf`.
 
 `attached_names` antwortet bei einer PDF mit nichts; es nennt die Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird.
 
@@ -107,4 +126,4 @@ Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule
 
 ## Sicherheit
 
-XML liest expat aus der Standardbibliothek. Eine DOCTYPE wird abgelehnt, sobald sie beginnt, sodass keine Entität, weder interne noch externe, je erklärt, aufgelöst oder geladen wird; jede Kodierung, die expat kennt, wird gelesen, sodass auch eine DOCTYPE in UTF-16 abgelehnt wird.
+XML liest expat aus der Standardbibliothek. Eine DOCTYPE wird abgelehnt, sobald sie beginnt, sodass keine Entität, weder interne noch externe, je erklärt, aufgelöst oder geladen wird; jede Kodierung, die expat liest, wird gelesen, sodass auch eine DOCTYPE in UTF-16 abgelehnt wird. Elemente werden über ein Verzeichnis der Kinder jedes Elements gesucht, das einmal gebaut wird, sodass ein Dokument mit sehr vielen Kindern nicht länger dauert als seine Größe. Die regulären Ausdrücke der Bibliothek sind verankert und ohne geschachtelte Wiederholung, und die Zahlungsbedingungen werden von Hand zerlegt, sodass keine Eingabe sie mehr als lineare Zeit kosten lässt.

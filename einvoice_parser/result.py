@@ -18,15 +18,19 @@ MAX_EMBEDDED = 20
 """How many embedded XML files of a PDF are looked at, the names the hybrid formats use first."""
 MAX_LINES = 1000
 """How many lines a document may have before the reading carries the finding `too_many_lines`."""
+MAX_ELEMENTS = 500_000
+"""The most XML elements a document may have; an invoice of a thousand lines has well under a tenth of that."""
 
 
 class Reason(StrEnum):
 	"""Why bytes are refused. The values are stable: a consumer may store and compare them."""
 
+	NOT_BYTES = "not_bytes"
+	"""The input is not `bytes` or `bytearray`."""
 	TOO_LARGE = "too_large"
-	"""Larger than MAX_BYTES, or not bytes at all."""
+	"""Larger than MAX_BYTES, or an XML document with more than MAX_ELEMENTS elements."""
 	NOT_XML = "not_xml"
-	"""No PDF and no well-formed XML."""
+	"""No PDF and no well-formed XML, or XML in an encoding the parser cannot read."""
 	DOCTYPE = "doctype"
 	"""An XML document with a DOCTYPE, the only place entities can be declared; it is refused before anything in
 	it is read."""
@@ -42,6 +46,9 @@ class Reason(StrEnum):
 	"""A PDF that needs a password to be opened."""
 	NO_EMBEDDED_XML = "no_embedded_xml"
 	"""A PDF that carries no embedded XML file."""
+	INTERNAL_ERROR = "internal_error"
+	"""The library failed on the input in a way it does not foresee; `Refusal.found` names the error. Please report
+	it with an invented document that shows it."""
 
 
 class FindingCode(StrEnum):
@@ -55,6 +62,33 @@ class FindingCode(StrEnum):
 	"""More lines than MAX_LINES; all of them are read."""
 	REDUCED_PROFILE = "reduced_profile"
 	"""A profile below EN 16931 (MINIMUM or BASIC WL), which carries no lines and is no complete invoice."""
+	UNREADABLE_DATE = "unreadable_date"
+	"""A date that is no valid date, or a CII date in a format other than 102; the value is None in the data."""
+	INVALID_COUNTRY = "invalid_country"
+	"""A country that is no ISO 3166-1 alpha-2 code; `Address.country` is "" and `country_text` keeps it."""
+	SKIPPED_EMBEDDED_FILE = "skipped_embedded_file"
+	"""An embedded XML of a PDF, ranked before the one read, that was passed over because it is too large."""
+
+
+class Syntax(StrEnum):
+	"""The syntax of a document. The values are stable."""
+
+	CII = "cii"
+	UBL = "ubl"
+
+
+class Profile(StrEnum):
+	"""The profile a document declares, by its specification identifier. The values are stable."""
+
+	EN16931 = "en16931"
+	BASIC = "basic"
+	EXTENDED = "extended"
+	BASIC_WL = "basic-wl"
+	MINIMUM = "minimum"
+	XRECHNUNG = "xrechnung"
+	XRECHNUNG_EXTENSION = "xrechnung-extension"
+	PEPPOL_BIS_BILLING_3 = "peppol-bis-billing-3"
+	UNKNOWN = "unknown"
 
 
 class Container(StrEnum):
@@ -74,14 +108,15 @@ class Finding:
 
 @dataclass(frozen=True, slots=True)
 class Format:
-	"""What the document is: its ``syntax`` ("cii" or "ubl"), the local name of its ``root``, the
-	``specification`` identifier it declares (CII GuidelineSpecifiedDocumentContextParameter, UBL
-	CustomizationID) and the ``profile`` the library recognises in it, "" for an unknown one."""
+	"""What the document is: its ``syntax``, the local name of its ``root``, the ``specification`` identifier it
+	declares as written (CII GuidelineSpecifiedDocumentContextParameter, UBL CustomizationID) and the ``profile``
+	that identifier names, `Profile.UNKNOWN` for one the library does not know. A format module the library does
+	not ship may give a syntax of its own."""
 
-	syntax: str
+	syntax: Syntax | str
 	root: str
 	specification: str = ""
-	profile: str = ""
+	profile: Profile = Profile.UNKNOWN
 
 
 @dataclass(frozen=True, slots=True)

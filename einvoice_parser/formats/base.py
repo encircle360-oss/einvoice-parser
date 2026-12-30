@@ -4,8 +4,9 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from einvoice_parser._tree import Findings
 from einvoice_parser.model import Document
-from einvoice_parser.tree import Findings
+from einvoice_parser.result import Syntax
 
 type Reader = Callable[[ET.Element, Findings], tuple[Document, str]]
 """Reads the root of a document into its data and the specification identifier it declares."""
@@ -17,7 +18,7 @@ class FormatModule:
 	it recognises and its ``read`` function. A format without one is recognised and refused with
 	`Reason.UNSUPPORTED_FORMAT`."""
 
-	syntax: str
+	syntax: Syntax | str
 	label: str
 	roots: frozenset[str]
 	read: Reader | None = None
