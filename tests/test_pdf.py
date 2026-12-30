@@ -352,3 +352,156 @@ class WithoutCryptographyTest(TestCase):
 		)
 		self.assertTrue(answer.startswith("unreadable_pdf "), answer)
 		self.assertIn("cryptography", answer)
+
+
+class NamesTest(TestCase):
+	"""A file is named by its key in the name tree, its /F and its /UF; it is taken when any of them ends in
+	``.xml`` and ranked by the best of them."""
+
+	def test_a_file_whose_unicode_name_is_no_xml_is_taken_by_its_other_names(self) -> None:
+		found = handmade.objects([("factur-x.xml", handmade.stream(handmade.invoice()))])
+		found[11] = b"<< /Type /Filespec /F (factur-x.xml) /UF (Rechnung.pdf) /EF << /F 10 0 R >> >>"
+		self.assertEqual(reading(handmade.build(found)).attachment, "factur-x.xml")
+
+	def test_the_key_alone_can_name_it(self) -> None:
+		found = handmade.objects([("xrechnung.xml", handmade.stream(handmade.invoice()))])
+		found[11] = b"<< /Type /Filespec /F (Anhang.bin) /EF << /F 10 0 R >> >>"
+		self.assertEqual(reading(handmade.build(found)).attachment, "xrechnung.xml")
+
+	def test_the_best_of_the_names_ranks_the_file(self) -> None:
+		found = handmade.objects(
+			[
+				("a-other.xml", handmade.stream(handmade.invoice("OTHER"))),
+				("b.xml", handmade.stream(handmade.invoice("HYBRID"))),
+			]
+		)
+		found[13] = b"<< /Type /Filespec /F (b.xml) /UF (factur-x.xml) /EF << /F 12 0 R >> >>"
+		result = reading(handmade.build(found))
+		self.assertEqual((result.document.number, result.attachment), ("HYBRID", "factur-x.xml"))
+
+
+class FiltersTest(TestCase):
+	"""The filters and parameters the PDF library of the former readers decoded are decoded too, within the
+	limit."""
+
+	def number(self, stream: bytes) -> str:
+		return reading(handmade.pdf([("factur-x.xml", stream)])).document.number
+
+	def test_parameters_that_say_nothing_count_as_none(self) -> None:
+		for parms in ("null", "<< >>", "<< /Predictor 1 >>", "[null]"):
+			with self.subTest(parms=parms):
+				self.assertEqual(
+					self.number(handmade.encoded(handmade.invoice(), ["/FlateDecode"], parms)), "R-1"
+				)
+
+	def test_a_png_predictor_after_flate(self) -> None:
+		columns = 16
+		predicted = handmade.png_up(handmade.invoice(), columns)
+		stream = handmade.encoded(predicted, ["/FlateDecode"], f"<< /Predictor 12 /Columns {columns} >>")
+		self.assertEqual(self.number(stream), "R-1")
+
+	def test_a_tiff_predictor_after_flate(self) -> None:
+		data = handmade.invoice()
+		differenced = bytes([data[0]]) + bytes(
+			(data[index] - data[index - 1]) % 256 for index in range(1, len(data))
+		)
+		stream = handmade.encoded(differenced, ["/FlateDecode"], f"<< /Predictor 2 /Columns {len(data)} >>")
+		self.assertEqual(self.number(stream), "R-1")
+
+	def test_ascii_hex_and_ascii85_alone_and_chained_with_flate_in_either_order(self) -> None:
+		for filters in (
+			["/ASCIIHexDecode"],
+			["/ASCII85Decode"],
+			["/ASCIIHexDecode", "/FlateDecode"],
+			["/FlateDecode", "/ASCII85Decode"],
+			["/ASCII85Decode", "/FlateDecode", "/ASCIIHexDecode"],
+		):
+			with self.subTest(filters=filters):
+				self.assertEqual(self.number(handmade.encoded(handmade.invoice(), filters)), "R-1")
+
+	def test_an_identity_crypt_filter(self) -> None:
+		for parms in ("", "[<< /Name /Identity >> null]"):
+			with self.subTest(parms=parms):
+				stream = handmade.encoded(handmade.invoice(), ["/Crypt", "/FlateDecode"], parms)
+				self.assertEqual(self.number(stream), "R-1")
+		named = handmade.encoded(handmade.invoice(), ["/Crypt"], "<< /Name /StdCF >>")
+		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", named)])).reason, Reason.UNREADABLE_PDF)
+
+	def test_lzw_is_decoded_when_a_declared_size_within_the_limit_exists(self) -> None:
+		data = handmade.invoice()
+		self.assertEqual(self.number(handmade.encoded(data, ["/LZWDecode"], size=len(data))), "R-1")
+		self.assertEqual(
+			refusal(handmade.pdf([("factur-x.xml", handmade.encoded(data, ["/LZWDecode"]))])).reason,
+			Reason.UNREADABLE_PDF,
+		)
+		lying = handmade.encoded(b"<a>" + b" " * MAX_BYTES + b"</a>", ["/LZWDecode"], size=100)
+		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", lying)])).reason, Reason.TOO_LARGE)
+
+	def test_a_hex_bomb_is_bounded_by_the_size_of_the_pdf(self) -> None:
+		stream = handmade.encoded(b"<a>" + b" " * MAX_BYTES + b"</a>", ["/ASCIIHexDecode", "/FlateDecode"])
+		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", stream)])).reason, Reason.TOO_LARGE)
+
+	def test_a_predictor_bomb_is_bounded(self) -> None:
+		predicted = handmade.png_up(b" " * (MAX_BYTES + 100), 1000)
+		stream = handmade.encoded(predicted, ["/FlateDecode"], "<< /Predictor 12 /Columns 1000 >>")
+		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", stream)])).reason, Reason.TOO_LARGE)
+
+	def test_a_predictor_the_reader_does_not_know_is_unreadable(self) -> None:
+		for parms in ("<< /Predictor 12 /Columns 4 /BitsPerComponent 4 >>", "<< /Predictor 3 >>"):
+			with self.subTest(parms=parms):
+				stream = handmade.encoded(handmade.invoice(), ["/FlateDecode"], parms)
+				self.assertEqual(
+					refusal(handmade.pdf([("factur-x.xml", stream)])).reason, Reason.UNREADABLE_PDF
+				)
+
+
+class BudgetTest(TestCase):
+	"""What is parsed of one PDF is bounded: at most MAX_BYTES of inflated XML in all, and a reading is passed
+	over for a later file only when its findings say the data is missing."""
+
+	def test_twenty_large_files_with_findings_take_bounded_time(self) -> None:
+		incomplete = (
+			f'<CrossIndustryInvoice xmlns="{handmade.CII}">'.encode()
+			+ b" " * (MAX_BYTES - 200)
+			+ b"</CrossIndustryInvoice>"
+		)
+		files = [
+			(f"f{index:02d}.xml", handmade.stream(incomplete, deflate=1)) for index in range(MAX_EMBEDDED)
+		]
+		started = time.perf_counter()
+		result = reading(handmade.pdf(files))
+		self.assertLess(time.perf_counter() - started, 10)
+		self.assertEqual(
+			(result.attachment, [finding.code for finding in result.findings]),
+			("f00.xml", [FindingCode.INCOMPLETE]),
+		)
+
+	def test_a_reading_with_findings_about_details_is_taken_at_once(self) -> None:
+		dated = handmade.invoice(
+			extra="<ExchangedDocument><IssueDateTime><DateTimeString>20270230</DateTimeString></IssueDateTime></ExchangedDocument>"
+		)
+		files = [
+			("factur-x.xml", handmade.stream(dated)),
+			("z.xml", handmade.stream(handmade.invoice("R-2"))),
+		]
+		result = reading(handmade.pdf(files))
+		self.assertEqual(result.attachment, "factur-x.xml")
+
+	def test_an_unreadable_amount_makes_the_next_file_worth_trying(self) -> None:
+		broken = handmade.invoice(
+			extra="<SupplyChainTradeTransaction><ApplicableHeaderTradeSettlement><SpecifiedTradeSettlementHeaderMonetarySummation>"
+			"<GrandTotalAmount>12,50</GrandTotalAmount></SpecifiedTradeSettlementHeaderMonetarySummation>"
+			"</ApplicableHeaderTradeSettlement></SupplyChainTradeTransaction>"
+		)
+		files = [
+			("factur-x.xml", handmade.stream(broken)),
+			("z.xml", handmade.stream(handmade.invoice("R-2"))),
+		]
+		self.assertEqual(reading(handmade.pdf(files)).attachment, "z.xml")
+
+	def test_the_files_that_exhaust_the_budget_are_not_parsed(self) -> None:
+		half = b'<order xmlns="urn:example:o">' + b" " * (MAX_BYTES // 2) + b"</order>"
+		files = [("a.xml", handmade.stream(half, deflate=1)), ("b.xml", handmade.stream(half, deflate=1))]
+		files.append(("c.xml", handmade.stream(handmade.invoice())))
+		found = refusal(handmade.pdf(files))
+		self.assertEqual(found.reason, Reason.NOT_AN_EINVOICE)

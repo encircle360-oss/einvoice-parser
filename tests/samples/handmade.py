@@ -1,6 +1,7 @@
 """PDFs written byte by byte, for what a PDF library would not write: embedded files that inflate far beyond
 their size, a declared size, chains of filters, and name trees that loop or nest deep."""
 
+import base64
 import zlib
 
 CII = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
@@ -75,3 +76,74 @@ def objects(files: list[tuple[str, bytes]]) -> dict[int, bytes]:
 
 def pdf(files: list[tuple[str, bytes]]) -> bytes:
 	return build(objects(files))
+
+
+def encoded(data: bytes, filters: list[str], parms: str = "", size: int | None = None) -> bytes:
+	"""An embedded file stream encoded with the given filters, the first applied last, as a PDF lists them; with
+	``parms`` as written after /DecodeParms."""
+	body = data
+	for name in reversed(filters):
+		if name == "/FlateDecode":
+			body = zlib.compress(body, 9)
+		elif name == "/ASCIIHexDecode":
+			body = body.hex().encode() + b">"
+		elif name == "/ASCII85Decode":
+			body = base64.a85encode(body) + b"~>"
+		elif name == "/LZWDecode":
+			body = lzw(body)
+	listed = b"/Filter [" + b" ".join(name.encode() for name in filters) + b"] " if filters else b""
+	decode = f"/DecodeParms {parms} ".encode() if parms else b""
+	declared = f"/Params << /Size {size} >> ".encode() if size is not None else b""
+	return (
+		b"<< /Type /EmbeddedFile "
+		+ listed
+		+ decode
+		+ declared
+		+ f"/Length {len(body)} >>\nstream\n".encode()
+		+ body
+		+ b"\nendstream"
+	)
+
+
+def png_up(data: bytes, columns: int) -> bytes:
+	"""Rows of ``columns`` bytes, each with the PNG predictor Up (2) applied."""
+	rows = [data[start : start + columns].ljust(columns, b" ") for start in range(0, len(data), columns)]
+	out = bytearray()
+	previous = bytes(columns)
+	for row in rows:
+		out.append(2)
+		out += bytes((value - above) % 256 for value, above in zip(row, previous, strict=True))
+		previous = row
+	return bytes(out)
+
+
+def lzw(data: bytes) -> bytes:
+	"""LZW as the PDF filter LZWDecode writes it: 9 to 12 bit codes, clear code 256, end of data 257, early
+	change."""
+	table = {bytes([value]): value for value in range(256)}
+	codes = [256]
+	width_next, current = 258, b""
+	for value in data:
+		candidate = current + bytes([value])
+		if candidate in table:
+			current = candidate
+			continue
+		codes.append(table[current])
+		table[candidate] = width_next
+		width_next += 1
+		current = bytes([value])
+	if current:
+		codes.append(table[current])
+	codes.append(257)
+	size, out, buffer, filled = 9, bytearray(), 0, 0
+	for index, code in enumerate(codes):
+		buffer = (buffer << size) | code
+		filled += size
+		while filled >= 8:
+			filled -= 8
+			out.append((buffer >> filled) & 0xFF)
+		if 258 + index >= (1 << size) - 1 and size < 12:
+			size += 1
+	if filled:
+		out.append((buffer << (8 - filled)) & 0xFF)
+	return bytes(out)
