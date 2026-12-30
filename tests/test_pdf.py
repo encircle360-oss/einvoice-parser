@@ -714,13 +714,11 @@ class NoProgramTest(TestCase):
 				self.assertEqual((found.reason, name in found.found), (Reason.UNREADABLE_PDF, True))
 
 
-def packed_png(
-	data: bytes, columns: int, colors: int, bits: int, kinds: tuple[int, ...]
-) -> tuple[bytes, int]:
+def packed_png(data: bytes, columns: int, colors: int, bits: int, kinds: tuple[int, ...]) -> bytes:
 	"""``data`` as rows of ``columns`` pixels of ``colors`` components of ``bits`` bits, packed into bytes as PNG
-	does, with the PNG row types applied in turn; and the number of bytes of a row."""
+	does, with the PNG row types applied in turn."""
 	width = (columns * colors * bits + 7) // 8
-	return handmade.png(data, width, kinds, step=max(1, colors * bits // 8)), width
+	return handmade.png(data, width, kinds, step=max(1, colors * bits // 8))
 
 
 class PredictorParameterTest(TestCase):
@@ -754,7 +752,7 @@ class PredictorParameterTest(TestCase):
 			(2, 1, 48, (0,)),
 		):
 			with self.subTest(bits=bits, colors=colors):
-				predicted, width = packed_png(data, columns, colors, bits, kinds)
+				predicted = packed_png(data, columns, colors, bits, kinds)
 				parms = f"<< /Predictor 15 /Colors {colors} /BitsPerComponent {bits} /Columns {columns} >>"
 				content = handmade.pdf(
 					[("factur-x.xml", handmade.encoded(predicted, ["/FlateDecode"], parms))]

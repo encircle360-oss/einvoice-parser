@@ -64,6 +64,7 @@ _A85 = ("/ASCII85Decode", "/A85")
 _CRYPT = "/Crypt"
 _PNG = range(10, 16)
 _TIFF = 2
+_PNG_BITS = (1, 2, 4, 8, 16)
 _WORTH_ANOTHER_FILE = frozenset({FindingCode.INCOMPLETE, FindingCode.UNREADABLE_AMOUNT})
 """The findings that say the data of a reading is missing, so that a later embedded file is worth trying."""
 
@@ -157,7 +158,7 @@ def _steps(stream: StreamObject) -> list[tuple[str, DictionaryObject | None]]:
 		if (
 			not isinstance(parms, DictionaryObject)
 			or not parms
-			or (name != _CRYPT and parms.get("/Predictor", 1) == 1)
+			or (name != _CRYPT and _resolved(parms.get("/Predictor", 1)) == 1)
 		):
 			parms = None
 		steps.append((name, parms))
@@ -242,16 +243,18 @@ def _ascii85(data: bytes, budget: _Budget) -> bytes:
 
 
 def _parameter(parms: DictionaryObject, name: str, default: int) -> int:
-	value = parms.get(name, default)
+	"""A predictor parameter, also one given as a reference to another object: a positive integer."""
+	value = _resolved(parms.get(name, default))
 	if not isinstance(value, int) or isinstance(value, bool) or value < 1:
 		raise _Unreadable(f"{name} {value}")
 	return value
 
 
 def _predicted(data: bytes, parms: DictionaryObject | None, budget: _Budget) -> bytes:
-	"""The data with the PNG or TIFF predictor of its parameters undone, for 8 or (PNG) 16 bits per component. The
-	parameters are checked against the data before anything is decoded, so that a declared row width cannot make the
-	work larger than the data."""
+	"""The data with the PNG or TIFF predictor of its parameters undone: PNG for 1, 2, 4, 8 or 16 bits per
+	component, TIFF for 8. The TIFF predictor for other depths works on single components, not on bytes, and is not
+	decoded. The parameters are checked against the data before anything is decoded, so that a declared row width
+	cannot make the work larger than the data."""
 	if parms is None:
 		return data
 	predictor = _parameter(parms, "/Predictor", 1)
@@ -260,18 +263,16 @@ def _predicted(data: bytes, parms: DictionaryObject | None, budget: _Budget) -> 
 	columns = _parameter(parms, "/Columns", 1)
 	if predictor != _TIFF and predictor not in _PNG:
 		raise _Unreadable(f"predictor {predictor}")
-	if bits not in (8, 16) or (predictor == _TIFF and bits != 8):
+	if bits not in _PNG_BITS or (predictor == _TIFF and bits != 8):
 		raise _Unreadable(f"predictor {predictor} with {bits} bits per component")
-	step = colors * bits // 8
-	if step > len(data) or columns > len(data):
-		raise _Unreadable(f"a row of {columns} columns of {colors} colors does not fit {len(data)} bytes")
-	width = step * columns
+	width = (columns * colors * bits + 7) // 8
 	if width + (predictor != _TIFF) > len(data):
 		raise _Unreadable(f"a row of {width} bytes does not fit {len(data)} bytes")
 	budget.charge(len(data))
 	if predictor == _TIFF:
 		return _tiff(data, width, colors)
-	return _png(data, width, step)
+	# The bytes of a pixel, and one for a pixel of less than a byte, as the PDF library counts them.
+	return _png(data, width, max(1, width // columns))
 
 
 def _tiff(data: bytes, width: int, colors: int) -> bytes:
