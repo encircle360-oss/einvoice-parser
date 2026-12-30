@@ -6,7 +6,9 @@ from unittest import TestCase
 
 import einvoice_parser
 
-_SPEC = importlib.util.spec_from_file_location("check_version", Path(__file__).resolve().parent.parent / "scripts" / "check_version.py")
+_SPEC = importlib.util.spec_from_file_location(
+	"check_version", Path(__file__).resolve().parent.parent / "scripts" / "check_version.py"
+)
 assert _SPEC is not None and _SPEC.loader is not None
 check_version = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(check_version)
@@ -33,7 +35,9 @@ class VersionCheckTest(TestCase):
 	def test_what_counts_as_a_change_of_the_package(self) -> None:
 		self.assertTrue(check_version.changes_package(["einvoice_parser/_pdf.py", "README.md"]))
 		self.assertTrue(check_version.changes_package(["pyproject.toml"]))
-		self.assertFalse(check_version.changes_package(["README.md", "tests/test_pdf.py", "docs/en/interface.md"]))
+		self.assertFalse(
+			check_version.changes_package(["README.md", "tests/test_pdf.py", "docs/en/interface.md"])
+		)
 
 	def test_the_verdict(self) -> None:
 		self.assertIsNone(check_version.verdict(["tests/test_pdf.py"], "0.1.0.dev1", "0.1.0.dev1"))

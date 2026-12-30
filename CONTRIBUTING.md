@@ -10,10 +10,11 @@ Please open an [issue from the templates](https://github.com/encircle360-oss/ein
 
 1. **Branch by topic**, such as `ubl-delivery-party`.
 2. **Test first.** Each change starts with a test that fails without it. No existing test is weakened or deleted to get green. Coverage stays at 100 % line and branch coverage.
-3. **One topic per pull request**, with its documentation in English and German and its entry in both changelogs (`CHANGELOG.md`, `CHANGELOG.de.md`).
-4. **Check locally:** `pip install -r requirements-dev.txt`, then `pytest --cov` and `pre-commit run --all-files` at the root of the repository.
-5. **Open the pull request.** The template asks for the change and a checklist. The CI must be green.
-6. **Review.** A maintainer reviews every change before it is merged.
+3. **Raise the version** when the pull request changes the package (`einvoice_parser/` or `pyproject.toml`): `__version__` in `einvoice_parser/__init__.py` goes up by one in its development counter, `0.1.0.devN` to `0.1.0.devN+1`. The library is installed by commit, and pip keeps an installed copy whose version equals the one asked for, so every change that reaches `main` needs a version of its own. The CI job "Version raised with the package" fails otherwise; `python scripts/check_version.py origin/main` checks it locally. Releases and tags are the maintainers' decision.
+4. **One topic per pull request**, with its documentation in English and German and its entry in both changelogs (`CHANGELOG.md`, `CHANGELOG.de.md`).
+5. **Check locally:** `pip install -r requirements-dev.txt`, then `pytest --cov` and `pre-commit run --all-files` at the root of the repository.
+6. **Open the pull request.** The template asks for the change and a checklist. The CI must be green.
+7. **Review.** A maintainer reviews every change before it is merged.
 
 ## Rules in the code
 

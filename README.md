@@ -38,11 +38,13 @@ In development, with no release yet. The library reads UN/CEFACT CII and OASIS U
 
 ## Installation
 
-There is no release yet. Once there is one, the library is installed from the repository at a tag:
+There is no release yet. Until there is one, the library is installed from the repository at a commit, later at a tag:
 
 ```sh
-pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@<tag>"
+pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@<commit>"
 ```
+
+Every change of the package that reaches `main` raises its version (`0.1.0.devN`), so pointing an existing installation at a newer commit with the same command installs the newer version. An installation of a commit from before that rule (version `0.1.0.dev0`) is replaced with `pip install --force-reinstall --no-deps "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@<commit>"`.
 
 ## Usage
 

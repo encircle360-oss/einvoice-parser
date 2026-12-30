@@ -19,11 +19,12 @@ Coding agents may work on this project, for maintainers and contributors alike. 
 5. **Reason codes are stable.** A reason, finding, syntax or profile value, once published, keeps its spelling and meaning.
 6. **The model is the contract.** The library knows no consumer and no app; a consumer shapes the neutral model into its own data in its own code. A change to the model needs a reason in the pull request and an entry in both changelogs.
 7. **No real data.** No real names, companies, IBANs, amounts, identifiers or host names in code, tests or fixtures. Test data is invented; addresses use `example.com`, IBANs the invented bank code 12345678.
-8. **One pull request, one topic.** Documentation in both languages and the entry in both changelogs come in the same pull request.
-9. **Pinned tools.** Development tools are pinned exactly in `requirements-dev.txt`, actions by commit SHA with the version as a comment; the dependencies of the library are ranges that the pins lie inside.
-10. **No mention of AI tools.** Code, documentation, commits and pull requests do not name AI tools, coding agents or assistants as authors of or contributors to a change, not even in trailers or footers.
-11. **Name only what the library builds on.** Standards, public authorities and the open-source projects of this family may be named; commercial products are not. Other projects may inspire; code is written independently.
-12. **The documentation describes what exists.**
+8. **A change of the package raises its version.** A pull request that changes `einvoice_parser/` or `pyproject.toml` raises `__version__` by one in its development counter (`0.1.0.devN`); the CI checks it (`scripts/check_version.py`). No tags and no releases: the maintainers decide those.
+9. **One pull request, one topic.** Documentation in both languages and the entry in both changelogs come in the same pull request.
+10. **Pinned tools.** Development tools are pinned exactly in `requirements-dev.txt`, actions by commit SHA with the version as a comment; the dependencies of the library are ranges that the pins lie inside.
+11. **No mention of AI tools.** Code, documentation, commits and pull requests do not name AI tools, coding agents or assistants as authors of or contributors to a change, not even in trailers or footers.
+12. **Name only what the library builds on.** Standards, public authorities and the open-source projects of this family may be named; commercial products are not. Other projects may inspire; code is written independently.
+13. **The documentation describes what exists.**
 
 ## Recurring tasks
 
