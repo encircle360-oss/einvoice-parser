@@ -8,7 +8,7 @@ This page describes what a consumer of the library calls and what it gets back. 
 
 `read(content)` takes the bytes of a file and answers one of two things:
 
-- a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"`), the `attachment` it was read from (`""` for an XML file) and its `findings`;
+- a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"`), the `attachment` it was read from (`""` for an XML file), its `findings` and the embedded files `skipped` before it (for a PDF; each a `Skipped` with its name, reason and what was found, no finding, as it says nothing about the document read);
 - a `Refusal`: a `reason` (a `Reason`) and what was `found` instead.
 
 It never raises, whatever its input: what the library does not foresee is a refusal `internal_error` that names the error. It touches neither the network nor the file system. The stable surface is what `einvoice_parser.__all__` names and `einvoice_parser.formats`; modules whose names start with an underscore are internal.
@@ -25,7 +25,7 @@ else:
 	print(result.document.number, result.document.totals.gross)
 ```
 
-`attached_names(content)` answers the file names of the additional documents an XML e-invoice says it is sent with (BT-125), and an empty tuple for what is no e-invoice. It never raises either.
+`attached_names(content)` answers the file names of the additional documents an XML e-invoice says it is sent with (BT-125). An empty tuple stands for an e-invoice that names none and also for whatever `read` refuses; whoever needs to tell them apart calls `read`, which gives the refusal and its reason. It never raises either.
 
 ## Refusals
 
@@ -56,7 +56,6 @@ A reading may carry findings: what keeps its data from being complete. The data 
 | `reduced_profile` | the document declares a profile below EN 16931 (MINIMUM or BASIC WL) |
 | `unreadable_date` | a date is no valid date (such as `20270230`), or a CII date has a format other than 102 |
 | `invalid_country` | a country is no code of two letters; `Address.country` is `""`, `Address.country_text` keeps what the document says |
-| `skipped_embedded_file` | an embedded XML of a PDF ranked before the one read was passed over because it is too large |
 
 ## The data
 
@@ -64,23 +63,23 @@ A reading may carry findings: what keeps its data from being complete. The data 
 
 ## Format and profile
 
-`Reading.format` says what the document is: its `syntax` (`Syntax.CII`, `Syntax.UBL`), the local name of its `root`, the `specification` identifier it declares, as written, and the `profile` that identifier names (a `Profile`, values stable). The profile is looked up in an exact table; every profile is read the same way.
+`Reading.format` says what the document is: its `syntax` (`Syntax.CII`, `Syntax.UBL`), the local name of its `root`, the `specification` identifier it declares, as written, and the `profile` that identifier names (a `Profile`, values stable). The profile is looked up in an exact table, made from the specifications of Factur-X 1.0, ZUGFeRD 2.0, XRechnung (KoSIT, versions 1.2 to 3.0) and Peppol BIS Billing 3.0; every profile is read the same way.
 
 | Profile | Specification identifier |
 |---|---|
 | `en16931` | `urn:cen.eu:en16931:2017`; the early Factur-X form `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931` |
-| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic` |
+| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic`; the early Factur-X form `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:basic` |
 | `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
 | `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
 | `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
-| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<major>.<minor>` |
-| `xrechnung-extension` | the XRechnung identifier followed by `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<major>.<minor>` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<major>.<minor>` (from XRechnung 2.3 on), `urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_<major>.<minor>` (XRechnung 1.2 to 2.2) |
+| `xrechnung-extension` | the XRechnung identifier followed by `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<major>.<minor>`, or for XRechnung 1.2 to 2.2 by `#conformant#urn:xoev-de:kosit:extension:xrechnung_<major>.<minor>` |
 | `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
 | `unknown` | any other identifier, which stays in `specification` as written |
 
 ## A further format
 
-Each format is a module of `einvoice_parser/formats/` with a `FormatModule` named `FORMAT`: its syntax, a label, the qualified roots it recognises and its `read` function. It is registered in `einvoice_parser/formats/__init__.py` by adding it to `REGISTRY`; nothing else changes. A format without a `read` function is recognised and refused with `unsupported_format` and its label; ZUGFeRD 1.0 (namespace `urn:ferd:CrossIndustryDocument:invoice:1p0`) is registered this way.
+Each format is a module of `einvoice_parser/formats/` with a `FormatModule` named `FORMAT`: its syntax, a label, the qualified roots it recognises and its `read` function, which gets the root element and a `Findings` and returns the `Document` and the specification identifier. A format module needs nothing but `einvoice_parser.formats` (`FormatModule`, `Reader`, `Findings`) and `einvoice_parser.model`, no internal module. It is registered in `einvoice_parser/formats/__init__.py` by adding it to `REGISTRY`; nothing else changes. A format without a `read` function is recognised and refused with `unsupported_format` and its label; ZUGFeRD 1.0 (namespace `urn:ferd:CrossIndustryDocument:invoice:1p0`) is registered this way.
 
 ## Safety
 

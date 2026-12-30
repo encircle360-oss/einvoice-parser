@@ -7,14 +7,13 @@ on any input; the payment terms are split by hand."""
 
 import datetime
 import re
-import weakref
 import xml.etree.ElementTree as ET
 from decimal import Decimal
 
-from einvoice_parser.model import Address, DiscountTerm
-from einvoice_parser.result import Finding, FindingCode
+from einvoice_parser._xml import Node
+from einvoice_parser.model import DiscountTerm
 
-EMPTY = ET.Element("none")
+EMPTY: ET.Element = Node("none")
 """What a path that finds nothing gives: an element without children, text or attributes."""
 
 MAX_PLACES = 40
@@ -25,22 +24,21 @@ _DATE = re.compile(r"([0-9]{4})-?([0-9]{2})-?([0-9]{2})(?:T.*|Z|[+-][0-9]{2}:[0-
 _SKONTO = "#SKONTO#"
 _SKONTO_KEYS = ("TAGE", "PROZENT", "BASISBETRAG")
 
-# The children of an element by their local name, built once per element, so that a document with very many
-# children is not scanned again for every name looked up.
-_CHILDREN: weakref.WeakKeyDictionary[ET.Element, dict[str, list[ET.Element]]] = weakref.WeakKeyDictionary()
-
 
 def local(node: ET.Element) -> str:
 	return node.tag.rsplit("}", 1)[-1]
 
 
 def _children(node: ET.Element, name: str) -> list[ET.Element]:
-	index = _CHILDREN.get(node)
+	"""The children of an element with a local name. A parsed element keeps the index of its children by name,
+	built once, so that a document with very many children is not scanned again for every name looked up."""
+	index: dict[str, list[ET.Element]] | None = getattr(node, "children", None)
 	if index is None:
 		index = {}
 		for child in node:
 			index.setdefault(local(child), []).append(child)
-		_CHILDREN[node] = index
+		if isinstance(node, Node):
+			node.children = index
 	return index.get(name, [])
 
 
@@ -102,50 +100,6 @@ def iso_date(value: str) -> datetime.date | None:
 		return datetime.date(*(int(part) for part in found.groups()))
 	except ValueError:
 		return None
-
-
-class Findings:
-	"""The findings of one reading, collected while the format reads its values."""
-
-	def __init__(self) -> None:
-		self.items: list[Finding] = []
-
-	def add(self, code: FindingCode, where: str = "", value: str = "") -> None:
-		self.items.append(Finding(code, where, value))
-
-	def number(self, value: str, where: str) -> Decimal | None:
-		"""An amount, quantity or rate; one that is no number is None and a finding."""
-		if not value.strip():
-			return None
-		found = number(value)
-		if found is None:
-			self.add(FindingCode.UNREADABLE_AMOUNT, where, value.strip())
-		return found
-
-	def date(self, value: str, where: str) -> datetime.date | None:
-		"""A date; one that is no valid date is None and a finding."""
-		if not value.strip():
-			return None
-		found = iso_date(value)
-		if found is None:
-			self.add(FindingCode.UNREADABLE_DATE, where, value.strip())
-		return found
-
-	def cii_date(self, node: ET.Element, *path: str, where: str) -> datetime.date | None:
-		"""A CII date (udt:DateTimeString) of format 102 (YYYYMMDD) or, without a format, a plain date; one in
-		another format is None and a finding."""
-		holder = find(find(node, *path), "DateTimeString")
-		form = attribute(holder, "format")
-		if form not in ("", "102") and collapse(holder.text):
-			self.add(FindingCode.UNREADABLE_DATE, where, f"{collapse(holder.text)} (format {form})")
-			return None
-		return self.date(holder.text or "", where) if form in ("", "102") else None
-
-	def address(self, address: Address, where: str) -> Address:
-		"""The address; a country that is no code is a finding."""
-		if address.country_text and not address.country:
-			self.add(FindingCode.INVALID_COUNTRY, f"{where}.country", address.country_text)
-		return address
 
 
 def _skonto_terms(line: str) -> str | None:

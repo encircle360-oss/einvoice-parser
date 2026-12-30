@@ -18,6 +18,13 @@ from einvoice_parser.result import MAX_DEPTH, MAX_ELEMENTS, Reason
 _UNREADABLE = (expat.ExpatError, ValueError, LookupError)
 
 
+class Node(ET.Element):
+	"""An element of a parsed document, which keeps the index of its children by local name once it is built."""
+
+	__slots__ = ("children",)
+	children: dict[str, list[ET.Element]]
+
+
 class Refused(Exception):
 	"""Raised inside the library with the reason a document is refused and what was found."""
 
@@ -34,7 +41,7 @@ def _qualified(name: str) -> str:
 
 def parse(content: bytes) -> ET.Element:
 	"""The root of an XML document; raises Refused with NOT_XML, DOCTYPE, TOO_DEEP or TOO_LARGE."""
-	builder = ET.TreeBuilder()
+	builder = ET.TreeBuilder(element_factory=Node)
 	parser = expat.ParserCreate(None, "}")
 	parser.buffer_text = True
 	depth = elements = 0

@@ -66,8 +66,6 @@ class FindingCode(StrEnum):
 	"""A date that is no valid date, or a CII date in a format other than 102; the value is None in the data."""
 	INVALID_COUNTRY = "invalid_country"
 	"""A country that is no ISO 3166-1 alpha-2 code; `Address.country` is "" and `country_text` keeps it."""
-	SKIPPED_EMBEDDED_FILE = "skipped_embedded_file"
-	"""An embedded XML of a PDF, ranked before the one read, that was passed over because it is too large."""
 
 
 class Syntax(StrEnum):
@@ -120,15 +118,26 @@ class Format:
 
 
 @dataclass(frozen=True, slots=True)
+class Skipped:
+	"""An embedded file of a PDF that was tried before the one read and passed over: its ``name``, the ``reason``
+	it was not read and what was ``found``. It says nothing about the document read, so it is no finding."""
+
+	name: str
+	reason: Reason
+	found: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class Reading:
-	"""A read e-invoice: the data, its format, its ``container`` and, for an XML embedded in a PDF, the name of
-	the ``attachment`` it was read from."""
+	"""A read e-invoice: the data, its format, its ``container``, its ``findings`` and, for an XML embedded in a
+	PDF, the name of the ``attachment`` it was read from and the embedded files ``skipped`` before it."""
 
 	document: Document
 	format: Format
 	container: Container = Container.XML
 	attachment: str = ""
 	findings: tuple[Finding, ...] = ()
+	skipped: tuple[Skipped, ...] = ()
 
 	def has(self, code: FindingCode) -> bool:
 		return any(finding.code == code for finding in self.findings)

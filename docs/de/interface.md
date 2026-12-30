@@ -8,7 +8,7 @@ Diese Seite beschreibt, was ein Nutzer der Bibliothek aufruft und was er zurück
 
 `read(content)` nimmt die Bytes einer Datei und antwortet mit einem von zwei Dingen:
 
-- einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"`), die `attachment`, aus der es gelesen wurde (`""` bei einer XML-Datei), und seine `findings` (Befunde);
+- einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"`), die `attachment`, aus der es gelesen wurde (`""` bei einer XML-Datei), seine `findings` (Befunde) und die eingebetteten Dateien, die vor ihm übergangen wurden (`skipped`, bei einer PDF; jede ein `Skipped` mit Name, Grund und Gefundenem, kein Befund, da sie nichts über das gelesene Dokument sagt);
 - einer `Refusal` (Ablehnung): ein `reason` (ein `Reason`) und was stattdessen gefunden wurde (`found`).
 
 Es wirft keine Ausnahme, was immer die Eingabe ist: was die Bibliothek nicht vorhersieht, ist eine Ablehnung `internal_error`, die den Fehler nennt. Es greift weder auf das Netz noch auf das Dateisystem zu. Die feste Oberfläche ist, was `einvoice_parser.__all__` nennt, und `einvoice_parser.formats`; Module, deren Namen mit einem Unterstrich beginnen, sind intern.
@@ -25,7 +25,7 @@ else:
 	print(result.document.number, result.document.totals.gross)
 ```
 
-`attached_names(content)` antwortet mit den Dateinamen der zusätzlichen Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird (BT-125), und mit einem leeren Tupel für alles, was keine E-Rechnung ist. Auch sie wirft nie.
+`attached_names(content)` antwortet mit den Dateinamen der zusätzlichen Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird (BT-125). Ein leeres Tupel steht für eine E-Rechnung, die keine nennt, und auch für alles, was `read` ablehnt; wer beides unterscheiden muss, ruft `read`, das die Ablehnung und ihren Grund gibt. Auch sie wirft nie.
 
 ## Ablehnungen
 
@@ -56,7 +56,6 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 | `reduced_profile` | das Dokument erklärt ein Profil unterhalb von EN 16931 (MINIMUM oder BASIC WL) |
 | `unreadable_date` | ein Datum ist kein gültiges Datum (etwa `20270230`), oder ein CII-Datum hat ein anderes Format als 102 |
 | `invalid_country` | ein Land ist kein Code aus zwei Buchstaben; `Address.country` ist `""`, `Address.country_text` behält, was das Dokument sagt |
-| `skipped_embedded_file` | ein eingebettetes XML einer PDF, das vor dem gelesenen kam, wurde übergangen, weil es zu groß ist |
 
 ## Die Daten
 
@@ -64,23 +63,23 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 
 ## Format und Profil
 
-`Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`: `Syntax.CII`, `Syntax.UBL`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt, wie geschrieben (`specification`), und das Profil, das diese Kennung nennt (`profile`, ein `Profile`, Werte fest). Das Profil wird in einer genauen Tabelle nachgeschlagen; jedes Profil wird gleich gelesen.
+`Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`: `Syntax.CII`, `Syntax.UBL`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt, wie geschrieben (`specification`), und das Profil, das diese Kennung nennt (`profile`, ein `Profile`, Werte fest). Das Profil wird in einer genauen Tabelle nachgeschlagen, die aus den Spezifikationen von Factur-X 1.0, ZUGFeRD 2.0, XRechnung (KoSIT, Versionen 1.2 bis 3.0) und Peppol BIS Billing 3.0 stammt; jedes Profil wird gleich gelesen.
 
 | Profil | Spezifikationskennung |
 |---|---|
 | `en16931` | `urn:cen.eu:en16931:2017`; die frühe Form von Factur-X `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931` |
-| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic` |
+| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic`; die frühe Form von Factur-X `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:basic` |
 | `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
 | `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
 | `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
-| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<Haupt>.<Neben>` |
-| `xrechnung-extension` | die Kennung von XRechnung, gefolgt von `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<Haupt>.<Neben>` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<Haupt>.<Neben>` (ab XRechnung 2.3), `urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_<Haupt>.<Neben>` (XRechnung 1.2 bis 2.2) |
+| `xrechnung-extension` | die Kennung von XRechnung, gefolgt von `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<Haupt>.<Neben>`, oder für XRechnung 1.2 bis 2.2 von `#conformant#urn:xoev-de:kosit:extension:xrechnung_<Haupt>.<Neben>` |
 | `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
 | `unknown` | jede andere Kennung, die wie geschrieben in `specification` bleibt |
 
 ## Ein weiteres Format
 
-Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule` namens `FORMAT`: seine Syntax, eine Bezeichnung, die qualifizierten Wurzeln, die es erkennt, und seine Funktion `read`. Registriert wird es in `einvoice_parser/formats/__init__.py`, indem es in `REGISTRY` aufgenommen wird; sonst ändert sich nichts. Ein Format ohne Funktion `read` wird erkannt und mit `unsupported_format` und seiner Bezeichnung abgelehnt; ZUGFeRD 1.0 (Namensraum `urn:ferd:CrossIndustryDocument:invoice:1p0`) ist so registriert.
+Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule` namens `FORMAT`: seine Syntax, eine Bezeichnung, die qualifizierten Wurzeln, die es erkennt, und seine Funktion `read`, die das Wurzelelement und ein `Findings` bekommt und das `Document` und die Spezifikationskennung zurückgibt. Ein Formatmodul braucht nichts als `einvoice_parser.formats` (`FormatModule`, `Reader`, `Findings`) und `einvoice_parser.model`, kein internes Modul. Registriert wird es in `einvoice_parser/formats/__init__.py`, indem es in `REGISTRY` aufgenommen wird; sonst ändert sich nichts. Ein Format ohne Funktion `read` wird erkannt und mit `unsupported_format` und seiner Bezeichnung abgelehnt; ZUGFeRD 1.0 (Namensraum `urn:ferd:CrossIndustryDocument:invoice:1p0`) ist so registriert.
 
 ## Sicherheit
 
