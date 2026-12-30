@@ -3,14 +3,21 @@
 The name tree of the embedded files is walked by hand, with a bound on its depth and size and without visiting a
 node twice. A file is named by its key in the tree, its /F and its /UF; it is taken when one of them ends in
 ``.xml``, ranked by the best of them, the names the hybrid formats use first, at most MAX_EMBEDDED files in all,
-also under one repeated name. They are decoded one at a time and never beyond MAX_BYTES: a file whose declared size
-is beyond it is refused without being decoded; FlateDecode, ASCIIHexDecode, ASCII85Decode, the PNG and TIFF
-predictors and an identity Crypt filter are decoded here with that bound; any other filter is left to the PDF
-library only when the file declares a size within the limit, and its result is checked as well. At most MAX_BYTES
-of decoded XML are parsed per PDF. The first file that reads without findings is the answer, and so is the first
-whose findings concern details; a reading whose data is missing (no number and no gross amount, an unreadable
-amount) is kept while later files are tried, and is the answer when none reads better. When none reads, the
-refusal of the first one is the answer, since the first is the one the hybrid format declares.
+also under one repeated name.
+
+The files are decoded one at a time, here and never beyond MAX_BYTES: FlateDecode, RunLengthDecode,
+ASCIIHexDecode, ASCII85Decode, the PNG and TIFF predictors and an identity Crypt filter. A file whose declared size
+is beyond the limit is refused without being decoded, and the size every step will produce is bounded before the
+step runs. LZWDecode is left to the pure-Python decoder of the PDF library, and only when the file declares a size
+within the limit; every other filter, such as the image filters, is refused, so that no decoder runs that could
+start a program or write a file. All decoding of one PDF, also of files that fail, is bounded by
+MAX_DECODED_PER_PDF, and the XML parsed of one PDF by MAX_PARSED_PER_PDF; a file that no longer fits is passed over
+for later, smaller ones.
+
+The first file that reads without findings is the answer, and so is the first whose findings concern details; a
+reading whose data is missing (no number and no gross amount, an unreadable amount) is kept while later files are
+tried, and is the answer when none reads better. When none reads, the refusal of the first one is the answer, since
+the first is the one the hybrid format declares.
 
 A PDF that only restricts printing or copying has an empty user password and is opened with it; one that needs a
 password is refused."""
@@ -44,7 +51,14 @@ them."""
 MAX_TREE_DEPTH = 32
 MAX_TREE_NODES = 10_000
 """How deep and how large the name tree of the embedded files may be before the rest of it is left unread."""
+MAX_DECODED_PER_PDF = 4 * MAX_BYTES
+"""The most bytes all decoding steps of one PDF may produce, over all its files, whatever their outcome."""
+MAX_PARSED_PER_PDF = 2 * MAX_BYTES
+"""The most bytes of XML parsed of one PDF: room for a large file that is no e-invoice, or one whose data is
+missing, and an e-invoice after it."""
 _FLATE = ("/FlateDecode", "/Fl")
+_RUN_LENGTH = ("/RunLengthDecode", "/RL")
+_LZW = ("/LZWDecode", "/LZW")
 _HEX = ("/ASCIIHexDecode", "/AHx")
 _A85 = ("/ASCII85Decode", "/A85")
 _CRYPT = "/Crypt"
@@ -143,95 +157,186 @@ def _steps(stream: StreamObject) -> list[tuple[str, DictionaryObject | None]]:
 		if (
 			not isinstance(parms, DictionaryObject)
 			or not parms
-			or (parms.get("/Predictor", 1) == 1 and len(parms) == 1)
+			or (name != _CRYPT and parms.get("/Predictor", 1) == 1)
 		):
-			parms = None if name != _CRYPT or not isinstance(parms, DictionaryObject) else parms
+			parms = None
 		steps.append((name, parms))
 	return steps
 
 
-def _bounded(data: bytes) -> bytes:
-	if len(data) > MAX_BYTES:
-		raise _TooLarge(f"decodes beyond {MAX_BYTES} bytes")
-	return data
+class _Budget:
+	"""What one PDF may still decode: every step charges what it produces, whatever becomes of the file."""
+
+	def __init__(self) -> None:
+		self.decoded = MAX_DECODED_PER_PDF
+
+	def allowed(self) -> int:
+		"""The most bytes the next step may produce: the limit of a file, and what the PDF has left."""
+		return min(MAX_BYTES, self.decoded)
+
+	def charge(self, size: int) -> None:
+		self.decoded -= size
+		if size > MAX_BYTES:
+			raise _TooLarge(f"decodes beyond {MAX_BYTES} bytes")
+		if self.decoded < 0:
+			raise _TooLarge(f"the decoding of this PDF reaches {MAX_DECODED_PER_PDF} bytes")
+
+	def bound(self, size: int) -> None:
+		"""Refuses a step before it runs when it would produce more than allowed."""
+		if size > self.allowed():
+			self.charge(self.allowed() + 1)
 
 
-def _inflated(data: bytes) -> bytes:
+def _inflated(data: bytes, budget: _Budget) -> bytes:
 	inflater = zlib.decompressobj()
 	try:
-		return _bounded(inflater.decompress(data, MAX_BYTES + 1))
+		found = inflater.decompress(data, budget.allowed() + 1)
 	except zlib.error as error:
 		raise _Unreadable(str(error)) from None
+	budget.charge(len(found))
+	return found
 
 
-def _hex(data: bytes) -> bytes:
+def _run_length(data: bytes, budget: _Budget) -> bytes:
+	"""RunLengthDecode: a length byte below 128 copies that many bytes and one more, one above 128 repeats the next
+	byte 257 minus it times, 128 ends the data; the output is bounded while it grows."""
+	out = bytearray()
+	allowed = budget.allowed()
+	index = 0
+	while index < len(data) and data[index] != 128:
+		length = data[index]
+		if length < 128:
+			out += data[index + 1 : index + 2 + length]
+			index += 2 + length
+		else:
+			out += data[index + 1 : index + 2] * (257 - length)
+			index += 2
+		if len(out) > allowed:
+			break
+	budget.charge(len(out))
+	return bytes(out)
+
+
+def _hex(data: bytes, budget: _Budget) -> bytes:
 	text = b"".join(data.split()).split(b">", 1)[0]
+	budget.bound((len(text) + 1) // 2)
 	try:
-		return binascii.unhexlify(text + b"0" * (len(text) % 2))
+		found = binascii.unhexlify(text + b"0" * (len(text) % 2))
 	except binascii.Error as error:
 		raise _Unreadable(str(error)) from None
+	budget.charge(len(found))
+	return found
 
 
-def _ascii85(data: bytes) -> bytes:
+def _ascii85(data: bytes, budget: _Budget) -> bytes:
 	text = b"".join(data.split())
 	text = text.removeprefix(b"<~").split(b"~>", 1)[0]
+	zeros = text.count(b"z")
+	budget.bound(4 * zeros + (len(text) - zeros) * 4 // 5 + 4)
 	try:
-		return _bounded(base64.a85decode(text))
+		found = base64.a85decode(text)
 	except ValueError as error:
 		raise _Unreadable(str(error)) from None
+	budget.charge(len(found))
+	return found
 
 
-def _predicted(data: bytes, parms: DictionaryObject | None) -> bytes:
-	"""The data with the PNG or TIFF predictor of its parameters undone, for 8 bits per component."""
-	if parms is None or parms.get("/Predictor", 1) == 1:
+def _parameter(parms: DictionaryObject, name: str, default: int) -> int:
+	value = parms.get(name, default)
+	if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+		raise _Unreadable(f"{name} {value}")
+	return value
+
+
+def _predicted(data: bytes, parms: DictionaryObject | None, budget: _Budget) -> bytes:
+	"""The data with the PNG or TIFF predictor of its parameters undone, for 8 or (PNG) 16 bits per component. The
+	parameters are checked against the data before anything is decoded, so that a declared row width cannot make the
+	work larger than the data."""
+	if parms is None:
 		return data
-	predictor = int(parms.get("/Predictor", 1))
-	colors = int(parms.get("/Colors", 1))
-	bits = int(parms.get("/BitsPerComponent", 8))
-	columns = int(parms.get("/Columns", 1))
-	if bits != 8 or colors < 1 or columns < 1 or (predictor != _TIFF and predictor not in _PNG):
+	predictor = _parameter(parms, "/Predictor", 1)
+	colors = _parameter(parms, "/Colors", 1)
+	bits = _parameter(parms, "/BitsPerComponent", 8)
+	columns = _parameter(parms, "/Columns", 1)
+	if predictor != _TIFF and predictor not in _PNG:
+		raise _Unreadable(f"predictor {predictor}")
+	if bits not in (8, 16) or (predictor == _TIFF and bits != 8):
 		raise _Unreadable(f"predictor {predictor} with {bits} bits per component")
-	width = colors * columns
+	step = colors * bits // 8
+	if step > len(data) or columns > len(data):
+		raise _Unreadable(f"a row of {columns} columns of {colors} colors does not fit {len(data)} bytes")
+	width = step * columns
+	if width + (predictor != _TIFF) > len(data):
+		raise _Unreadable(f"a row of {width} bytes does not fit {len(data)} bytes")
+	budget.charge(len(data))
 	if predictor == _TIFF:
-		out = bytearray(data)
-		for row in range(0, len(out), width):
-			for index in range(row + colors, min(row + width, len(out))):
-				out[index] = (out[index] + out[index - colors]) % 256
-		return bytes(out)
-	return _png(data, width, colors)
+		return _tiff(data, width, colors)
+	return _png(data, width, step)
+
+
+def _tiff(data: bytes, width: int, colors: int) -> bytes:
+	out = bytearray(data)
+	for row in range(0, len(out), width):
+		for index in range(row + colors, min(row + width, len(out))):
+			out[index] = (out[index] + out[index - colors]) & 0xFF
+	return bytes(out)
+
+
+def _added(first: bytes, second: bytes) -> bytes:
+	"""The bytes of two rows added one by one modulo 256, at once on the whole row."""
+	size = len(first)
+	high = int.from_bytes(b"\x80" * size, "big")
+	low = int.from_bytes(b"\x7f" * size, "big")
+	a, b = int.from_bytes(first, "big"), int.from_bytes(second, "big")
+	return (((a & low) + (b & low)) ^ ((a ^ b) & high)).to_bytes(size, "big")
 
 
 def _png(data: bytes, width: int, step: int) -> bytes:
+	"""PNG rows of one type byte and up to ``width`` bytes; the last row may be shorter. The rows of type None and
+	Up cost one operation on the whole row, the others one per byte."""
 	out = bytearray()
-	previous = bytearray(width)
+	previous = bytes(width)
 	for start in range(0, len(data), width + 1):
-		kind, row = data[start], bytearray(data[start + 1 : start + 1 + width].ljust(width, b"\0"))
-		for index in range(width):
-			left = row[index - step] if index >= step else 0
-			above = previous[index]
-			corner = previous[index - step] if index >= step else 0
-			if kind == 1:
-				row[index] = (row[index] + left) % 256
-			elif kind == 2:
-				row[index] = (row[index] + above) % 256
-			elif kind == 3:
-				row[index] = (row[index] + (left + above) // 2) % 256
-			elif kind == 4:
-				guess = left + above - corner
-				nearest = min(
-					(abs(guess - left), 0, left),
-					(abs(guess - above), 1, above),
-					(abs(guess - corner), 2, corner),
-				)
-				row[index] = (row[index] + nearest[2]) % 256
+		kind = data[start]
+		raw = data[start + 1 : start + 1 + width]
+		above = previous[: len(raw)]
+		if kind == 0:
+			row = bytes(raw)
+		elif kind == 2:
+			row = _added(raw, above) if raw else b""
+		elif kind in (1, 3, 4):
+			row = _sequential(kind, bytearray(raw), above, step)
+		else:
+			raise _Unreadable(f"png row type {kind}")
 		out += row
-		previous = row
-	return _bounded(bytes(out))
+		previous = row + previous[len(row) :]
+	return bytes(out)
 
 
-def _content(specification: object) -> bytes:
-	"""The bytes of an embedded file, decoded at most to MAX_BYTES; raises _TooLarge beyond, _Unreadable for a
-	file that is no stream or uses a filter that cannot be decoded within the bound."""
+def _sequential(kind: int, row: bytearray, above: bytes, step: int) -> bytes:
+	for index in range(len(row)):
+		left = row[index - step] if index >= step else 0
+		if kind == 1:
+			row[index] = (row[index] + left) & 0xFF
+		elif kind == 3:
+			row[index] = (row[index] + (left + above[index]) // 2) & 0xFF
+		else:
+			corner = above[index - step] if index >= step else 0
+			guess = left + above[index] - corner
+			distances = (abs(guess - left), abs(guess - above[index]), abs(guess - corner))
+			nearest = (
+				left
+				if distances[0] <= distances[1] and distances[0] <= distances[2]
+				else (above[index] if distances[1] <= distances[2] else corner)
+			)
+			row[index] = (row[index] + nearest) & 0xFF
+	return bytes(row)
+
+
+def _content(specification: object, budget: _Budget | None = None) -> bytes:
+	"""The bytes of an embedded file, decoded at most to MAX_BYTES and within what the PDF may still decode; raises
+	_TooLarge beyond, _Unreadable for a file that is no stream or uses a filter that is not decoded."""
+	budget = budget or _Budget()
 	files = _resolved(specification.get("/EF")) if isinstance(specification, DictionaryObject) else None
 	stream = _resolved(files.get("/F") or files.get("/UF")) if isinstance(files, DictionaryObject) else None
 	if not isinstance(stream, StreamObject):
@@ -241,26 +346,36 @@ def _content(specification: object) -> bytes:
 	if isinstance(size, int) and size > MAX_BYTES:
 		raise _TooLarge(f"declares {size} bytes")
 	steps = _steps(stream)
-	known = (*_FLATE, *_HEX, *_A85, _CRYPT)
-	if any(name not in known for name, _parms in steps):
+	names = [name for name, _parms in steps]
+	unknown = [name for name in names if name not in (*_FLATE, *_RUN_LENGTH, *_HEX, *_A85, _CRYPT)]
+	if unknown:
+		if any(name not in _LZW for name in unknown):
+			raise _Unreadable(f"filter {' '.join(unknown)} is not decoded")
 		if not isinstance(size, int) or size < 0:
-			raise _Unreadable(f"filter {' '.join(name for name, _parms in steps)} without a declared size")
+			raise _Unreadable(f"filter {' '.join(unknown)} without a declared size")
+		budget.bound(size)
 		try:
-			return _bounded(stream.get_data())
+			found: bytes = stream.get_data()
 		except LimitReachedError as error:
 			raise _TooLarge(str(error)) from None
+		budget.charge(len(found))
+		return found
 	# pypdf offers no public accessor for the encoded bytes of a stream; get_data() would decode them unbounded.
 	data: bytes = stream._data
+	if not steps:
+		budget.charge(len(data))
 	for name, parms in steps:
 		if name in _FLATE:
-			data = _predicted(_inflated(data), parms)
+			data = _predicted(_inflated(data, budget), parms, budget)
+		elif name in _RUN_LENGTH:
+			data = _run_length(data, budget)
 		elif name in _HEX:
-			data = _hex(data)
+			data = _hex(data, budget)
 		elif name in _A85:
-			data = _ascii85(data)
+			data = _ascii85(data, budget)
 		elif parms is not None and str(parms.get("/Name", "/Identity")) != "/Identity":
 			raise _Unreadable(f"crypt filter {parms.get('/Name')}")
-	return _bounded(data)
+	return data
 
 
 def _skipped(reading: Reading, skipped: list[Skipped]) -> Reading:
@@ -282,10 +397,11 @@ def read_pdf(content: bytes) -> Reading | Refusal:
 	refusals: list[Refusal] = []
 	skipped: list[Skipped] = []
 	kept: Reading | None = None
-	budget = MAX_BYTES
+	budget = _Budget()
+	parsed = MAX_PARSED_PER_PDF
 	for name, _rank_of_name, specification in embedded[:MAX_EMBEDDED]:
 		try:
-			data = _content(specification)
+			data = _content(specification, budget)
 		except _TooLarge as error:
 			refusals.append(Refusal(Reason.TOO_LARGE, f"{name}: {error}"))
 			skipped.append(Skipped(name, Reason.TOO_LARGE, str(error)))
@@ -293,9 +409,12 @@ def read_pdf(content: bytes) -> Reading | Refusal:
 		except Exception as error:  # a damaged stream can fail with any error of the PDF library
 			refusals.append(Refusal(Reason.UNREADABLE_PDF, f"{name}: {type(error).__name__}: {error}"[:200]))
 			continue
-		if len(data) > budget:
-			break
-		budget -= len(data)
+		if len(data) > parsed:
+			found = f"{len(data)} bytes do not fit the {parsed} bytes this PDF may still parse"
+			refusals.append(Refusal(Reason.TOO_LARGE, f"{name}: {found}"))
+			skipped.append(Skipped(name, Reason.TOO_LARGE, found))
+			continue
+		parsed -= len(data)
 		result = read_xml(data, Container.PDF, name)
 		if isinstance(result, Refusal):
 			refusals.append(Refusal(result.reason, f"{name}: {result.found}"))
@@ -303,6 +422,4 @@ def read_pdf(content: bytes) -> Reading | Refusal:
 			return _skipped(result, skipped)
 		elif kept is None:
 			kept = _skipped(result, skipped)
-	if kept is not None:
-		return kept
-	return refusals[0] if refusals else Refusal(Reason.TOO_LARGE, f"more than {MAX_BYTES} bytes of XML")
+	return kept if kept is not None else refusals[0]

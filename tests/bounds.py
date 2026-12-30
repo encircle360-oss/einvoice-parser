@@ -9,15 +9,18 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def measured(code: str) -> tuple[float, float, str]:
-	"""The seconds the code takes, the most memory the interpreter held in MiB, and what the code printed."""
+	"""The seconds the code takes, the most memory the interpreter held in MiB, and what the code printed. The
+	memory is the high-water mark of the process's own memory (VmHWM), which a new program starts afresh; the
+	maximum resident size of getrusage keeps that of the process that started it."""
 	wrapped = (
-		"import resource, sys, time, io, contextlib\n"
+		"import sys, time, io, contextlib\n"
 		"output = io.StringIO()\n"
 		"started = time.perf_counter()\n"
 		"with contextlib.redirect_stdout(output):\n"
 		+ "".join(f"    {line}\n" for line in code.splitlines())
 		+ "seconds = time.perf_counter() - started\n"
-		"rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024\n"
+		"status = open('/proc/self/status').read()\n"
+		"rss = int(status.split('VmHWM:')[1].split()[0]) / 1024\n"
 		"print(json.dumps([seconds, rss, output.getvalue().strip()]))\n"
 	)
 	completed = subprocess.run(  # noqa: S603 - the interpreter running the tests, with code of the tests
