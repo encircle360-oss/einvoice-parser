@@ -1,0 +1,86 @@
+# Interface
+
+[Deutsch](../de/interface.md)
+
+This page describes what a consumer of the library calls and what it gets back. Everything named here is exported by the package `einvoice_parser`.
+
+## Reading
+
+`read(content)` takes the bytes of a file and answers one of two things:
+
+- a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"`), the `attachment` it was read from (`""` for an XML file), its `findings` and the embedded files `skipped` before it (for a PDF; each a `Skipped` with its name, reason and what was found, no finding, as it says nothing about the document read);
+- a `Refusal`: a `reason` (a `Reason`) and what was `found` instead.
+
+It never raises, whatever its input: what the library does not foresee is a refusal `internal_error` that names the error. It touches neither the network nor the file system. The stable surface is what `einvoice_parser.__all__` names and `einvoice_parser.formats`; modules whose names start with an underscore are internal.
+
+```python
+import einvoice_parser
+
+result = einvoice_parser.read(content)
+if isinstance(result, einvoice_parser.Refusal):
+	print(result.reason, result.found)
+elif result.findings:
+	...  # a strict consumer stops here, a tolerant one reads on
+else:
+	print(result.document.number, result.document.totals.gross)
+```
+
+`attached_names(content)` answers the file names of the additional documents an XML e-invoice says it is sent with (BT-125). An empty tuple stands for an e-invoice that names none and also for whatever `read` refuses; whoever needs to tell them apart calls `read`, which gives the refusal and its reason. It never raises either.
+
+## Refusals
+
+A refusal means there is no document to read. The values of `Reason` are stable; a consumer may store and compare them.
+
+| Reason | When | `found` |
+|---|---|---|
+| `not_bytes` | not `bytes` or `bytearray` | the type |
+| `too_large` | more than `MAX_BYTES` (10 MiB), or XML with more than `MAX_ELEMENTS` (500,000) elements | the size, or the limit |
+| `not_xml` | no well-formed XML, or XML in a declared encoding the parser cannot read (a multi-byte encoding such as Shift JIS, a codec that is no text encoding, an unknown name) | the error of the parser |
+| `doctype` | an XML document with a DOCTYPE | the name the DOCTYPE declares |
+| `too_deep` | elements nested deeper than `MAX_DEPTH` (256) | the limit |
+| `not_an_einvoice` | well-formed XML whose root no registered format knows | the root as `{namespace}name` |
+| `unsupported_format` | a format the library recognises but does not read | the format and its root |
+| `internal_error` | the library failed in a way it does not foresee; please report it with an invented document | the error |
+
+The root is recognised by its full namespace, not by its local name alone: `<Invoice xmlns="urn:example:other"/>` is no e-invoice.
+
+## Findings
+
+A reading may carry findings: what keeps its data from being complete. The data is there all the same; a value that could not be read is `None`. A strict consumer refuses a reading with findings, a tolerant consumer reads on. Each `Finding` has a `code` (a `FindingCode`), `where` it is in the data and the `value` the document gives there.
+
+| Code | When |
+|---|---|
+| `incomplete` | the document has neither a number nor a gross amount |
+| `unreadable_amount` | an amount, quantity or rate is no decimal as xs:decimal writes it (an optional sign, ASCII digits, an optional point with digits: no exponent, no decimal comma, no digit separator, no other digits), or has more than 40 digits before or after its point |
+| `too_many_lines` | more than `MAX_LINES` (1,000) lines; all of them are read |
+| `reduced_profile` | the document declares a profile below EN 16931 (MINIMUM or BASIC WL) |
+| `unreadable_date` | a date is no valid date (such as `20270230`), or a CII date has a format other than 102 |
+| `invalid_country` | a country is no code of two letters; `Address.country` is `""`, `Address.country_text` keeps what the document says |
+
+## The data
+
+`Document` is a tree of frozen dataclasses, the same for every format (`einvoice_parser/model.py`). Texts have their whitespace collapsed and are `""` when the document does not carry them; amounts, quantities and rates are exact `Decimal` values with the places the document gives; dates are `datetime.date`; a party the document does not name is `None`. Codes are kept raw: the document type code of UNTDID 1001, the VAT category of UNTDID 5305, the unit of UN/ECE Recommendation 20 and the payment means of UNTDID 4461, unknown codes included.
+
+## Format and profile
+
+`Reading.format` says what the document is: its `syntax` (`Syntax.CII`, `Syntax.UBL`), the local name of its `root`, the `specification` identifier it declares, as written, and the `profile` that identifier names (a `Profile`, values stable). The profile is looked up in an exact table, made from the specifications of Factur-X 1.0, ZUGFeRD 2.0, XRechnung (KoSIT, versions 1.2 to 3.0) and Peppol BIS Billing 3.0; every profile is read the same way.
+
+| Profile | Specification identifier |
+|---|---|
+| `en16931` | `urn:cen.eu:en16931:2017`; the early Factur-X form `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931` |
+| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic`; the early Factur-X form `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:basic` |
+| `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
+| `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
+| `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<major>.<minor>` (from XRechnung 3.0 on), `urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_<major>.<minor>` (XRechnung 1.2 to 2.3) |
+| `xrechnung-extension` | the XRechnung identifier followed by `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<major>.<minor>`, or for XRechnung 1.2 to 2.3 by `#conformant#urn:xoev-de:kosit:extension:xrechnung_<major>.<minor>` |
+| `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
+| `unknown` | any other identifier, which stays in `specification` as written |
+
+## A further format
+
+Each format is a module of `einvoice_parser/formats/` with a `FormatModule` named `FORMAT`: its syntax, a label, the qualified roots it recognises and its `read` function, which gets the root element and a `Findings` and returns the `Document` and the specification identifier. A format module needs nothing but `einvoice_parser.formats` (`FormatModule`, `Reader`, `Findings`) and `einvoice_parser.model`, no internal module. It is registered in `einvoice_parser/formats/__init__.py` by adding it to `REGISTRY`; nothing else changes. A format without a `read` function is recognised and refused with `unsupported_format` and its label; ZUGFeRD 1.0 (namespace `urn:ferd:CrossIndustryDocument:invoice:1p0`) is registered this way.
+
+## Safety
+
+XML is parsed with expat from the standard library. A DOCTYPE is refused as soon as it starts, so no entity, internal or external, is ever declared, expanded or fetched; every encoding expat reads is parsed, so a DOCTYPE in UTF-16 is refused as well. Elements are looked up through an index of each element's children, built once, so that a document with very many children takes no longer than its size. The regular expressions of the library are anchored and have no nested repetition, and the payment terms are split by hand, so that no input makes them take more than linear time.

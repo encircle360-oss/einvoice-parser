@@ -18,7 +18,7 @@ Part of [ERP-Germany](https://github.com/encircle360-oss/erp-germany), the free 
 
 </div>
 
-> **Status: in development.** The library is being built in its first pull requests; nothing is released yet. [More on the status](#status)
+> **Status: in development, no release yet.** The interface and the data model may still change before the first release. [More on the status](#status)
 
 ## What it does
 
@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development. The repository has its scaffold: the package, the tests with a gate of 100 % line and branch coverage, linting with ruff and mypy in strict mode, and the security checks of the CI. The reader itself comes in the next pull requests.
+In development, with no release yet. There is the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, and the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name; no format is read yet. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -43,6 +43,22 @@ There is no release yet. Once there is one, the library is installed from the re
 ```sh
 pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@<tag>"
 ```
+
+## Usage
+
+```python
+import einvoice_parser
+
+result = einvoice_parser.read(content)  # the bytes of a file
+if isinstance(result, einvoice_parser.Refusal):
+	print(result.reason, result.found)  # such as "not_an_einvoice" and the root that was found
+elif result.findings:
+	...  # a strict consumer stops here, a tolerant one reads on
+else:
+	print(result.document.number, result.document.totals.gross)
+```
+
+What `read` answers, every reason code and every finding are described under [Interface](docs/en/interface.md). The stable surface of the library is what `einvoice_parser.__all__` names, together with `einvoice_parser.formats` for registering a format; modules whose names start with an underscore are internal and may change at any time.
 
 ## What it deliberately does not do
 
@@ -59,6 +75,7 @@ The XML is parsed with expat from the standard library.
 
 ## Documentation
 
+- [Interface](docs/en/interface.md)
 - [Changelog](CHANGELOG.md)
 - [Disclaimer](docs/disclaimer.md)
 
