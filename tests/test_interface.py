@@ -8,8 +8,7 @@ from unittest import TestCase, mock
 
 import einvoice_parser
 from einvoice_parser import formats
-from einvoice_parser._tree import Findings, text
-from einvoice_parser.formats.base import FormatModule
+from einvoice_parser.formats import Findings, FormatModule
 from einvoice_parser.model import Document, Line, Totals
 from einvoice_parser.result import (
 	MAX_BYTES,
@@ -102,7 +101,6 @@ class RefusalTest(TestCase):
 				"reduced_profile",
 				"unreadable_date",
 				"invalid_country",
-				"skipped_embedded_file",
 			],
 		)
 
@@ -237,9 +235,14 @@ EXAMPLE_ROOT = "{urn:example:format}Bill"
 
 
 def _example(root: ET.Element, findings: Findings) -> tuple[Document, str]:
-	lines = tuple(Line(position=str(index)) for index in range(int(text(root, "Lines") or 0)))
-	gross = findings.number(text(root, "Gross"), "totals.gross")
-	return Document(number=text(root, "Number"), lines=lines, totals=Totals(gross=gross)), text(root, "Spec")
+	"""A format module of a third party: it uses ElementTree and the public names of the library only."""
+
+	def text(name: str) -> str:
+		return (root.findtext(f"{{urn:example:format}}{name}") or "").strip()
+
+	lines = tuple(Line(position=str(index)) for index in range(int(text("Lines") or 0)))
+	gross = findings.number(text("Gross"), "totals.gross")
+	return Document(number=text("Number"), lines=lines, totals=Totals(gross=gross)), text("Spec")
 
 
 EXAMPLE = FormatModule(syntax="example", label="Example", roots=frozenset({EXAMPLE_ROOT}), read=_example)
@@ -305,6 +308,9 @@ class RegistryTest(TestCase):
 				self.assertEqual(reading.format.profile, profile)
 				(finding,) = reading.findings
 				self.assertEqual((finding.code, finding.value), (FindingCode.REDUCED_PROFILE, specification))
+
+	def test_a_reading_of_xml_has_skipped_nothing(self) -> None:
+		self.assertEqual(self.reading(bill("<Number>B-1</Number>")).skipped, ())
 
 	def test_attached_names_of_what_is_no_e_invoice_are_none(self) -> None:
 		for content in (b"not xml", b"<root/>", b"<!DOCTYPE d><d/>", b" " * (MAX_BYTES + 1), None):

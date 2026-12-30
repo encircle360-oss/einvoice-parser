@@ -8,7 +8,7 @@ Diese Seite beschreibt, was ein Nutzer der Bibliothek aufruft und was er zurück
 
 `read(content)` nimmt die Bytes einer Datei, eines XML-Dokuments oder einer PDF mit einem eingebetteten, und antwortet mit einem von zwei Dingen:
 
-- einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"` oder `"pdf"`), der Name der eingebetteten Datei, aus der es gelesen wurde (`attachment`, `""` bei einer XML-Datei), und seine `findings` (Befunde);
+- einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"` oder `"pdf"`), der Name der eingebetteten Datei, aus der es gelesen wurde (`attachment`, `""` bei einer XML-Datei), seine `findings` (Befunde) und die eingebetteten Dateien, die vor ihm übergangen wurden (`skipped`, bei einer PDF; jede ein `Skipped` mit Name, Grund und Gefundenem, kein Befund, da sie nichts über das gelesene Dokument sagt);
 - einer `Refusal` (Ablehnung): ein `reason` (ein `Reason`) und was stattdessen gefunden wurde (`found`).
 
 Es wirft keine Ausnahme, was immer die Eingabe ist: was die Bibliothek nicht vorhersieht, ist eine Ablehnung `internal_error`, die den Fehler nennt. Es greift weder auf das Netz noch auf das Dateisystem zu. Die feste Oberfläche ist, was `einvoice_parser.__all__` nennt, und `einvoice_parser.formats`; Module, deren Namen mit einem Unterstrich beginnen, sind intern.
@@ -25,7 +25,7 @@ else:
 	print(result.document.number, result.document.totals.gross)
 ```
 
-`attached_names(content)` antwortet mit den Dateinamen der zusätzlichen Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird (BT-125), und mit einem leeren Tupel für alles, was keine E-Rechnung ist. Auch sie wirft nie.
+`attached_names(content)` antwortet mit den Dateinamen der zusätzlichen Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird (BT-125). Ein leeres Tupel steht für eine E-Rechnung, die keine nennt, und auch für alles, was `read` ablehnt; wer beides unterscheiden muss, ruft `read`, das die Ablehnung und ihren Grund gibt. Auch sie wirft nie.
 
 ## Ablehnungen
 
@@ -59,7 +59,6 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 | `reduced_profile` | das Dokument erklärt ein Profil unterhalb von EN 16931 (MINIMUM oder BASIC WL) |
 | `unreadable_date` | ein Datum ist kein gültiges Datum (etwa `20270230`), oder ein CII-Datum hat ein anderes Format als 102 |
 | `invalid_country` | ein Land ist kein Code aus zwei Buchstaben; `Address.country` ist `""`, `Address.country_text` behält, was das Dokument sagt |
-| `skipped_embedded_file` | ein eingebettetes XML einer PDF, das vor dem gelesenen kam, wurde übergangen, weil es zu groß ist |
 
 ## Die Daten
 
@@ -67,17 +66,17 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 
 ## Format und Profil
 
-`Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`: `Syntax.CII`, `Syntax.UBL`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt, wie geschrieben (`specification`), und das Profil, das diese Kennung nennt (`profile`, ein `Profile`, Werte fest). Das Profil wird in einer genauen Tabelle nachgeschlagen; jedes Profil wird gleich gelesen.
+`Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`: `Syntax.CII`, `Syntax.UBL`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt, wie geschrieben (`specification`), und das Profil, das diese Kennung nennt (`profile`, ein `Profile`, Werte fest). Das Profil wird in einer genauen Tabelle nachgeschlagen, die aus den Spezifikationen von Factur-X 1.0, ZUGFeRD 2.0, XRechnung (KoSIT, Versionen 1.2 bis 3.0) und Peppol BIS Billing 3.0 stammt; jedes Profil wird gleich gelesen.
 
 | Profil | Spezifikationskennung |
 |---|---|
 | `en16931` | `urn:cen.eu:en16931:2017`; die frühe Form von Factur-X `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931` |
-| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic` |
+| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic`; die frühe Form von Factur-X `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:basic` |
 | `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
 | `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
 | `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
-| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<Haupt>.<Neben>` |
-| `xrechnung-extension` | die Kennung von XRechnung, gefolgt von `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<Haupt>.<Neben>` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<Haupt>.<Neben>` (ab XRechnung 2.3), `urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_<Haupt>.<Neben>` (XRechnung 1.2 bis 2.2) |
+| `xrechnung-extension` | die Kennung von XRechnung, gefolgt von `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<Haupt>.<Neben>`, oder für XRechnung 1.2 bis 2.2 von `#conformant#urn:xoev-de:kosit:extension:xrechnung_<Haupt>.<Neben>` |
 | `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
 | `unknown` | jede andere Kennung, die wie geschrieben in `specification` bleibt |
 
@@ -112,9 +111,11 @@ Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; 
 Bytes sind eine PDF, wenn ihre ersten 1.024 Bytes die Marke `%PDF-` enthalten, es sei denn, sie beginnen wie XML (nach einer möglichen Byte-Order-Mark und Leerraum); jede andere Eingabe wird als XML gelesen. Aus einer PDF (`einvoice_parser/_pdf.py`):
 
 - der Namensbaum der eingebetteten Dateien wird von Hand durchlaufen: kein Knoten zweimal, höchstens 32 Ebenen tief und 10.000 Knoten, sodass ein Baum, der sich im Kreis dreht oder ohne Ende verschachtelt ist, so weit gelesen wird, wie er reicht;
-- genommen werden die eingebetteten Dateien, deren Namen auf `.xml` enden, in jeder Schreibung: zuerst die Namen der hybriden Formate in der Reihenfolge `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (verglichen am Dateinamen ohne Pfad, sodass `dir/xrechnung.xml` zählt), dann jede andere; höchstens `MAX_EMBEDDED` (20) Dateien insgesamt, auch wenn viele denselben Namen tragen;
-- sie werden einzeln entpackt, nur so weit wie nötig: eine Datei, deren erklärte Größe (`/Params /Size`) über `MAX_BYTES` liegt, wird abgelehnt, ohne entpackt zu werden, das Entpacken endet bei `MAX_BYTES`, und eine solche Datei ist `too_large`; entpackt wird nur der Filter `FlateDecode`, auch verkettet, und eine Datei mit einem anderen Filter ist `unreadable_pdf`;
-- die erste Datei, die sich ohne Befund liest, ist die Antwort; gibt es keine, die erste, die sich überhaupt liest, mit ihren Befunden; ihr Name ist `Reading.attachment`. Eine zu große Datei, die vor ihr kam, ist der Befund `skipped_embedded_file`;
+- eine Datei wird nach ihrem Schlüssel im Namensbaum, ihrem `/F` und ihrem `/UF` benannt; sie wird genommen, wenn einer davon auf `.xml` endet, in jeder Schreibung, und nach dem besten davon gereiht: zuerst die Namen der hybriden Formate in der Reihenfolge `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (verglichen am Dateinamen ohne Pfad, sodass `dir/xrechnung.xml` zählt), dann jeder andere; `Reading.attachment` ist der Name, der passte. Höchstens `MAX_EMBEDDED` (20) Dateien insgesamt werden versucht, auch wenn viele denselben Namen tragen;
+- sie werden einzeln und nie über `MAX_BYTES` hinaus dekodiert: eine Datei, deren erklärte Größe (`/Params /Size`) darüber liegt, wird abgelehnt, ohne dekodiert zu werden. `FlateDecode` (mit den Prädiktoren PNG und TIFF für 8 Bit je Komponente), `ASCIIHexDecode`, `ASCII85Decode` und ein `Crypt`-Filter der Identität werden hier dekodiert, in jeder Reihenfolge verkettet; leere oder fehlende Parameter und Prädiktor 1 zählen als keine. Jeden anderen Filter, etwa `LZWDecode`, dekodiert die PDF-Bibliothek, und nur, wenn die Datei eine Größe innerhalb der Grenze erklärt; auch das Ergebnis wird gegen die Grenze geprüft; ohne eine solche Größe ist die Datei `unreadable_pdf`. Eine Datei über der Grenze ist `too_large`;
+- je PDF werden höchstens `MAX_BYTES` dekodiertes XML gelesen, über ihre Dateien zusammengezählt;
+- die erste Datei, die sich ohne Befund liest, ist die Antwort, ebenso die erste, deren Befunde Einzelheiten betreffen (`too_many_lines`, `reduced_profile`, `unreadable_date`, `invalid_country`). Eine Lesung, der Daten fehlen (`incomplete`, `unreadable_amount`), wird behalten, während spätere Dateien versucht werden, und ist die Antwort, wenn keine sich besser liest;
+- eine zu große Datei, die vor der gelesenen kam, steht mit ihrem Grund in `Reading.skipped`; sie ist kein Befund;
 - liest sich keine, ist die Ablehnung der ersten die Antwort, mit ihrem Namen in `found`: die erste ist das XML, das das hybride Format erklärt, und eine DOCTYPE darin darf nicht hinter einer harmlosen späteren Datei verschwinden;
 - eine PDF, die nur Drucken oder Kopieren einschränkt, hat ein leeres Benutzerpasswort und wird damit geöffnet; eine mit AES verschlüsselte braucht dafür das Paket `cryptography` und ist ohne es `unreadable_pdf` mit einem `found`, das das Paket nennt; eine, die ein Passwort braucht, ist `encrypted_pdf`.
 
@@ -126,7 +127,7 @@ Bytes sind eine PDF, wenn ihre ersten 1.024 Bytes die Marke `%PDF-` enthalten, e
 
 ## Ein weiteres Format
 
-Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule` namens `FORMAT`: seine Syntax, eine Bezeichnung, die qualifizierten Wurzeln, die es erkennt, und seine Funktion `read`. Registriert wird es in `einvoice_parser/formats/__init__.py`, indem es in `REGISTRY` aufgenommen wird; sonst ändert sich nichts. Ein Format ohne Funktion `read` wird erkannt und mit `unsupported_format` und seiner Bezeichnung abgelehnt; ZUGFeRD 1.0 (Namensraum `urn:ferd:CrossIndustryDocument:invoice:1p0`) ist so registriert.
+Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule` namens `FORMAT`: seine Syntax, eine Bezeichnung, die qualifizierten Wurzeln, die es erkennt, und seine Funktion `read`, die das Wurzelelement und ein `Findings` bekommt und das `Document` und die Spezifikationskennung zurückgibt. Ein Formatmodul braucht nichts als `einvoice_parser.formats` (`FormatModule`, `Reader`, `Findings`) und `einvoice_parser.model`, kein internes Modul. Registriert wird es in `einvoice_parser/formats/__init__.py`, indem es in `REGISTRY` aufgenommen wird; sonst ändert sich nichts. Ein Format ohne Funktion `read` wird erkannt und mit `unsupported_format` und seiner Bezeichnung abgelehnt; ZUGFeRD 1.0 (Namensraum `urn:ferd:CrossIndustryDocument:invoice:1p0`) ist so registriert.
 
 ## Sicherheit
 

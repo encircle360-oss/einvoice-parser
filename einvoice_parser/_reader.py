@@ -27,8 +27,9 @@ def read(content: object) -> Reading | Refusal:
 
 
 def attached_names(content: object) -> tuple[str, ...]:
-	"""The file names of the additional documents an XML e-invoice says it is sent with (BT-125); empty for a PDF
-	and for whatever `read` refuses. It never raises, as `read` never does."""
+	"""The file names of the additional documents an XML e-invoice says it is sent with (BT-125). Empty for a PDF,
+	for an e-invoice that names none, and for whatever `read` refuses; whoever needs to tell these apart asks
+	`read`, which gives the refusal and its reason. It never raises, as `read` never does."""
 	reading = read(content)
 	if isinstance(reading, Refusal) or reading.container != Container.XML:
 		return ()

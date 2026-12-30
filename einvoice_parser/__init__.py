@@ -37,6 +37,7 @@ from einvoice_parser.result import (
 	Reading,
 	Reason,
 	Refusal,
+	Skipped,
 	Syntax,
 )
 
@@ -68,6 +69,7 @@ __all__ = [
 	"Reading",
 	"Reason",
 	"Refusal",
+	"Skipped",
 	"Syntax",
 	"Totals",
 	"VatRow",
