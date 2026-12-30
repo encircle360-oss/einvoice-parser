@@ -8,6 +8,7 @@ from unittest import TestCase
 
 from einvoice_parser.model import Account, DirectDebit, DiscountTerm, Identifier, Preceding
 from einvoice_parser.result import Reading
+from tests.bounds import measured
 from tests.samples import compact as files
 from tests.samples import documents as samples
 from tests.samples.documents import x
@@ -349,3 +350,125 @@ class CompactInvoiceTest(TestCase):
 	def test_a_credit_note(self) -> None:
 		data = read(files.ubl(credit=True, type_code="381"))
 		self.assertEqual((data.type_code, data.lines[0].quantity), ("381", Decimal(2)))
+
+
+class ForeignCurrencyTest(TestCase):
+	"""Of two TaxTotal, the one in the currency of the document carries the subtotals; the other is the VAT total
+	in the accounting currency. EN 16931 prescribes no order."""
+
+	def totals(self, *order: str) -> tuple[Decimal | None, Decimal | None, str]:
+		own = x(
+			"cac:TaxTotal",
+			x("cbc:TaxAmount", "19.00", currencyID="USD"),
+			x(
+				"cac:TaxSubtotal",
+				x("cbc:TaxableAmount", "100.00", currencyID="USD"),
+				x("cbc:TaxAmount", "19.00", currencyID="USD"),
+			),
+		)
+		accounting = x("cac:TaxTotal", x("cbc:TaxAmount", "17.10", currencyID="EUR"))
+		parts = {"own": own, "accounting": accounting}
+		data = read(
+			ubl(
+				x("cbc:DocumentCurrencyCode", "USD"),
+				x("cbc:TaxCurrencyCode", "EUR"),
+				*(parts[name] for name in order),
+			)
+		).totals
+		return data.vat, data.vat_accounting, data.vat_accounting_currency
+
+	def test_the_vat_total_in_the_currency_of_the_document_in_either_order(self) -> None:
+		for order in (("own", "accounting"), ("accounting", "own")):
+			with self.subTest(order=order):
+				self.assertEqual(self.totals(*order), (Decimal("19.00"), Decimal("17.10"), "EUR"))
+
+	def test_without_currencies_the_tax_total_with_the_subtotals_is_the_vat_total(self) -> None:
+		content = ubl(
+			x("cac:TaxTotal", x("cbc:TaxAmount", "17.10")),
+			x("cac:TaxTotal", x("cbc:TaxAmount", "19.00"), x("cac:TaxSubtotal", x("cbc:TaxAmount", "19.00"))),
+		)
+		data = read(content).totals
+		self.assertEqual(
+			(data.vat, data.vat_accounting, data.vat_accounting_currency),
+			(Decimal("19.00"), Decimal("17.10"), ""),
+		)
+
+	def test_one_tax_total(self) -> None:
+		data = read(ubl(x("cac:TaxTotal", x("cbc:TaxAmount", "19.00", currencyID="EUR")))).totals
+		self.assertEqual((data.vat, data.vat_accounting), (Decimal("19.00"), None))
+
+
+class PeppolTest(TestCase):
+	"""Where Peppol BIS Billing 3.0 places a business term in a credit note."""
+
+	def test_the_project_reference_of_a_credit_note_is_a_document_reference_of_type_50(self) -> None:
+		note = samples.document(
+			samples.UBL_CREDIT_NOTE_ROOT,
+			x("cbc:ID", "G-1"),
+			x("cac:AdditionalDocumentReference", x("cbc:ID", "OBJECT-1"), x("cbc:DocumentTypeCode", "130")),
+			x("cac:AdditionalDocumentReference", x("cbc:ID", "PROJECT-8"), x("cbc:DocumentTypeCode", "50")),
+		)
+		self.assertEqual(read(note).project_reference, "PROJECT-8")
+		self.assertEqual(read(samples.ubl()).project_reference, "PROJECT-8")
+
+	def test_the_creditor_identifier_of_the_payee(self) -> None:
+		payee = x(
+			"cac:PayeeParty",
+			x("cac:PartyIdentification", x("cbc:ID", "DE11ZZZ00000000001", schemeID="SEPA")),
+			x("cac:PartyIdentification", x("cbc:ID", "PAYEE-1")),
+			x("cac:PartyName", x("cbc:Name", "Payee")),
+		)
+		data = read(
+			ubl(
+				payee,
+				x(
+					"cac:PaymentMeans",
+					x("cbc:PaymentMeansCode", "59"),
+					x("cac:PaymentMandate", x("cbc:ID", "M-1")),
+				),
+			)
+		)
+		assert data.payee is not None
+		self.assertEqual(
+			(data.payment.creditor_id, data.payee.identifiers),
+			("DE11ZZZ00000000001", (Identifier("PAYEE-1"),)),
+		)
+		self.assertEqual(read(samples.ubl()).payment.creditor_id, "DE98ZZZ09999999999")
+
+
+class SilentDropTest(TestCase):
+	def test_a_date_and_a_country_that_are_none_are_findings(self) -> None:
+		content = ubl(
+			x("cbc:IssueDate", "2027-02-30"),
+			x(
+				"cac:AccountingSupplierParty",
+				x("cac:Party", x("cac:PostalAddress", x("cac:Country", x("cbc:IdentificationCode", "DEU")))),
+			),
+		)
+		result = reading(content)
+		self.assertEqual(
+			[(finding.code, finding.where, finding.value) for finding in result.findings],
+			[
+				("invalid_country", "seller.address.country", "DEU"),
+				("unreadable_date", "issue_date", "2027-02-30"),
+			],
+		)
+
+
+class WideDocumentTest(TestCase):
+	def test_ten_mebibytes_of_a_ubl_invoice_take_bounded_time_and_memory(self) -> None:
+		for unit in ("<a/>", "<cbc:ID>1</cbc:ID>", "<cac:InvoiceLine><cbc:ID>1</cbc:ID></cac:InvoiceLine>"):
+			with self.subTest(unit=unit):
+				seconds, mebibytes, answer = measured(
+					"import einvoice_parser\n"
+					"from einvoice_parser import MAX_BYTES\n"
+					"from tests.samples.documents import UBL_INVOICE_ROOT\n"
+					f"unit = {unit!r}\n"
+					"tail = '</Invoice>'\n"
+					"count = (MAX_BYTES - len(UBL_INVOICE_ROOT) - len(tail)) // len(unit)\n"
+					"result = einvoice_parser.read((UBL_INVOICE_ROOT + unit * count + tail).encode())\n"
+					"print(getattr(result, 'reason', 'read'))\n"
+				)
+				self.assertIn(answer, ("read", "too_large"))
+				self.assertLess(seconds, 20)
+				self.assertLess(mebibytes, 500)
