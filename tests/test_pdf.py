@@ -8,7 +8,7 @@ from unittest import TestCase, mock
 from pypdf import PdfReader
 
 import einvoice_parser
-from einvoice_parser import pdf
+from einvoice_parser import _pdf as pdf
 from einvoice_parser.result import MAX_EMBEDDED, Reading, Reason, Refusal
 from tests.samples import compact as files
 from tests.samples import documents as samples

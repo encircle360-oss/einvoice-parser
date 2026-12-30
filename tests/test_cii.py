@@ -9,6 +9,7 @@ from unittest import TestCase
 import einvoice_parser
 from einvoice_parser.model import Account, DirectDebit, DiscountTerm, Document, Identifier, Preceding
 from einvoice_parser.result import MAX_LINES, FindingCode, Reading
+from tests.bounds import measured
 from tests.samples import compact as files
 from tests.samples import documents as samples
 from tests.samples.documents import x
@@ -591,3 +592,96 @@ class CompactInvoiceTest(TestCase):
 			x("ram:PayeeTradeParty", x("ram:PostalTradeAddress", x("ram:CityName", "Ort"))),
 		)
 		self.assertIsNone(read(numbered(x("rsm:SupplyChainTradeTransaction", settlement))).payee)
+
+
+class ForeignCurrencyTest(TestCase):
+	"""An invoice in another currency than the accounting currency gives two VAT totals in no prescribed order:
+	the one in the currency of the document is the VAT total, the other the VAT total in the accounting currency."""
+
+	def document(self, *totals: tuple[str, str]) -> Document:
+		sums = x(
+			"ram:SpecifiedTradeSettlementHeaderMonetarySummation",
+			*(x("ram:TaxTotalAmount", amount, currencyID=currency) for amount, currency in totals),
+			x("ram:GrandTotalAmount", "119.00"),
+		)
+		settlement = x(
+			"ram:ApplicableHeaderTradeSettlement",
+			x("ram:TaxCurrencyCode", "EUR"),
+			x("ram:InvoiceCurrencyCode", "USD"),
+			sums,
+		)
+		return read(numbered(x("rsm:SupplyChainTradeTransaction", settlement)))
+
+	def test_the_vat_total_in_the_currency_of_the_document_in_either_order(self) -> None:
+		for totals in ((("19.00", "USD"), ("17.10", "EUR")), (("17.10", "EUR"), ("19.00", "USD"))):
+			with self.subTest(first=totals[0][1]):
+				data = self.document(*totals).totals
+				self.assertEqual(
+					(data.vat, data.vat_accounting, data.vat_accounting_currency),
+					(Decimal("19.00"), Decimal("17.10"), "EUR"),
+				)
+
+	def test_one_vat_total_without_a_currency_is_the_vat_total(self) -> None:
+		data = self.document(("19.00", "")).totals
+		self.assertEqual(
+			(data.vat, data.vat_accounting, data.vat_accounting_currency), (Decimal("19.00"), None, "")
+		)
+
+	def test_no_vat_total(self) -> None:
+		self.assertEqual((self.document().totals.vat, self.document().totals.vat_accounting), (None, None))
+
+
+class SilentDropTest(TestCase):
+	"""A value the reader leaves out is a finding, so that nothing is dropped silently."""
+
+	def test_a_date_that_is_none_is_a_finding(self) -> None:
+		document = x(
+			"rsm:ExchangedDocument",
+			x("ram:ID", "X-1"),
+			x("ram:IssueDateTime", x("udt:DateTimeString", "20270230", format="102")),
+		)
+		result = reading(cii(document))
+		self.assertIsNone(result.document.issue_date)
+		self.assertEqual(
+			[(finding.code, finding.where, finding.value) for finding in result.findings],
+			[(FindingCode.UNREADABLE_DATE, "issue_date", "20270230")],
+		)
+
+	def test_a_country_that_is_no_code_is_a_finding(self) -> None:
+		agreement = x(
+			"ram:ApplicableHeaderTradeAgreement",
+			x(
+				"ram:BuyerTradeParty",
+				x("ram:Name", "B"),
+				x("ram:PostalTradeAddress", x("ram:CountryID", "Germany")),
+			),
+		)
+		result = reading(numbered(x("rsm:SupplyChainTradeTransaction", agreement)))
+		buyer = result.document.buyer
+		assert buyer is not None
+		self.assertEqual((buyer.address.country, buyer.address.country_text), ("", "Germany"))
+		self.assertEqual(
+			[(finding.code, finding.where) for finding in result.findings],
+			[(FindingCode.INVALID_COUNTRY, "buyer.address.country")],
+		)
+
+
+class WideDocumentTest(TestCase):
+	def test_ten_mebibytes_of_a_cross_industry_invoice_take_bounded_time_and_memory(self) -> None:
+		for unit in ("<a/>", "<ram:IncludedSupplyChainTradeLineItem/>"):
+			with self.subTest(unit=unit):
+				seconds, mebibytes, answer = measured(
+					"import einvoice_parser\n"
+					"from einvoice_parser import MAX_BYTES\n"
+					"from tests.samples.documents import CII_ROOT\n"
+					f"unit = {unit!r}\n"
+					"head = CII_ROOT + '<rsm:ExchangedDocument><ram:ID>X</ram:ID></rsm:ExchangedDocument>'\n"
+					"head += '<rsm:SupplyChainTradeTransaction>'\n"
+					"tail = '</rsm:SupplyChainTradeTransaction></rsm:CrossIndustryInvoice>'\n"
+					"count = (MAX_BYTES - len(head) - len(tail)) // len(unit)\n"
+					"result = einvoice_parser.read((head + unit * count + tail).encode())\n"
+					"print(getattr(result, 'reason', 'read'))\n"
+				)
+				self.assertIn(answer, ("read", "too_large"))
+				self.assertLess(seconds, 20)
+				self.assertLess(mebibytes, 500)

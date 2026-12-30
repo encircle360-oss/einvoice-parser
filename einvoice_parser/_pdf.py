@@ -11,8 +11,8 @@ import io
 
 from pypdf import PasswordType, PdfReader
 
+from einvoice_parser._xml_reader import read_xml
 from einvoice_parser.result import MAX_BYTES, MAX_EMBEDDED, Container, Reading, Reason, Refusal
-from einvoice_parser.xml_reader import read_xml
 
 KNOWN_NAMES = ("factur-x.xml", "zugferd-invoice.xml", "xrechnung.xml", "ubl-invoice.xml")
 """The names the hybrid formats give the XML they embed, in the order they are tried; any other XML file after

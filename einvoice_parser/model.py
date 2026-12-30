@@ -133,7 +133,9 @@ class VatRow:
 
 @dataclass(frozen=True, slots=True)
 class Totals:
-	"""The document totals (BG-22)."""
+	"""The document totals (BG-22). ``vat`` is the VAT total in the currency of the document (BT-110);
+	``vat_accounting`` the VAT total in the accounting currency (BT-111), when the document gives one, with
+	``vat_accounting_currency`` (BT-6)."""
 
 	lines_net: Decimal | None = None
 	allowances: Decimal | None = None
@@ -144,6 +146,8 @@ class Totals:
 	prepaid: Decimal | None = None
 	rounding: Decimal | None = None
 	due: Decimal | None = None
+	vat_accounting: Decimal | None = None
+	vat_accounting_currency: str = ""
 
 
 @dataclass(frozen=True, slots=True)
