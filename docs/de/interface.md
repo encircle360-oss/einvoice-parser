@@ -6,9 +6,9 @@ Diese Seite beschreibt, was ein Nutzer der Bibliothek aufruft und was er zurück
 
 ## Lesen
 
-`read(content)` nimmt die Bytes einer Datei und antwortet mit einem von zwei Dingen:
+`read(content)` nimmt die Bytes einer Datei, eines XML-Dokuments oder einer PDF mit einem eingebetteten, und antwortet mit einem von zwei Dingen:
 
-- einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"`), die `attachment`, aus der es gelesen wurde (`""` bei einer XML-Datei), seine `findings` (Befunde) und die eingebetteten Dateien, die vor ihm übergangen wurden (`skipped`, bei einer PDF; jede ein `Skipped` mit Name, Grund und Gefundenem, kein Befund, da sie nichts über das gelesene Dokument sagt);
+- einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"` oder `"pdf"`), der Name der eingebetteten Datei, aus der es gelesen wurde (`attachment`, `""` bei einer XML-Datei), seine `findings` (Befunde) und die eingebetteten Dateien, die vor ihm übergangen wurden (`skipped`, bei einer PDF; jede ein `Skipped` mit Name, Grund und Gefundenem, kein Befund, da sie nichts über das gelesene Dokument sagt);
 - einer `Refusal` (Ablehnung): ein `reason` (ein `Reason`) und was stattdessen gefunden wurde (`found`).
 
 Es wirft keine Ausnahme, was immer die Eingabe ist: was die Bibliothek nicht vorhersieht, ist eine Ablehnung `internal_error`, die den Fehler nennt. Es greift weder auf das Netz noch auf das Dateisystem zu. Die feste Oberfläche ist, was `einvoice_parser.__all__` nennt, und `einvoice_parser.formats`; Module, deren Namen mit einem Unterstrich beginnen, sind intern.
@@ -40,6 +40,9 @@ Eine Ablehnung heißt, dass es kein Dokument zu lesen gibt. Die Werte von `Reaso
 | `too_deep` | Elemente tiefer verschachtelt als `MAX_DEPTH` (256) | die Grenze |
 | `not_an_einvoice` | wohlgeformtes XML, dessen Wurzel kein registriertes Format kennt | die Wurzel als `{Namensraum}Name` |
 | `unsupported_format` | ein Format, das die Bibliothek erkennt, aber nicht liest | das Format und seine Wurzel |
+| `unreadable_pdf` | eine PDF, die sich nicht öffnen lässt | der Fehler der PDF-Bibliothek |
+| `encrypted_pdf` | eine PDF, die zum Öffnen ein Passwort braucht | |
+| `no_embedded_xml` | eine PDF ohne eingebettete Datei auf `.xml` | die Namen der anderen eingebetteten Dateien |
 | `internal_error` | die Bibliothek ist auf eine Weise gescheitert, die sie nicht vorhersieht; bitte mit einem erfundenen Dokument melden | der Fehler |
 
 Die Wurzel wird an ihrem vollen Namensraum erkannt, nicht allein an ihrem lokalen Namen: `<Invoice xmlns="urn:example:other"/>` ist keine E-Rechnung.
@@ -102,6 +105,21 @@ Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; 
 - ein Konto ist eine IBAN, wenn seine Nummer die Form einer hat, sonst eine andere Kontonummer; jedes PayeeFinancialAccount wird aufgeführt, auch eines ohne Nummer, und der Name der Bank wird gelesen;
 - Zahlungsreferenz, Mandat und belastetes Konto sind die ersten, die ein Zahlungsmittel angibt; das Fälligkeitsdatum ist DueDate, sonst das erste PaymentDueDate eines Zahlungsmittels;
 - von zwei TaxTotal (eine Rechnung, deren Umsatzsteuer auch in der Buchungswährung angegeben ist) ist das, dessen TaxAmount in der DocumentCurrencyCode steht, sonst das mit den Teilsummen, die Umsatzsteuer gesamt (BT-110); das andere ist `Totals.vat_accounting` mit seiner Währung (BT-111, BT-6). Der Standard schreibt keine Reihenfolge vor.
+
+## PDF
+
+Bytes sind eine PDF, wenn ihre ersten 1.024 Bytes die Marke `%PDF-` enthalten, es sei denn, sie beginnen wie XML (nach einer möglichen Byte-Order-Mark und Leerraum); jede andere Eingabe wird als XML gelesen. Aus einer PDF (`einvoice_parser/_pdf.py`):
+
+- der Namensbaum der eingebetteten Dateien wird von Hand durchlaufen: kein Knoten zweimal, höchstens 32 Ebenen tief und 10.000 Knoten, sodass ein Baum, der sich im Kreis dreht oder ohne Ende verschachtelt ist, so weit gelesen wird, wie er reicht;
+- eine Datei wird nach ihrem Schlüssel im Namensbaum, ihrem `/F` und ihrem `/UF` benannt; sie wird genommen, wenn einer davon auf `.xml` endet, in jeder Schreibung, und nach dem besten davon gereiht: zuerst die Namen der hybriden Formate in der Reihenfolge `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (verglichen am Dateinamen ohne Pfad, sodass `dir/xrechnung.xml` zählt), dann jeder andere; `Reading.attachment` ist der Name, der passte. Höchstens `MAX_EMBEDDED` (20) Dateien insgesamt werden versucht, auch wenn viele denselben Namen tragen;
+- sie werden einzeln und nie über `MAX_BYTES` hinaus dekodiert: eine Datei, deren erklärte Größe (`/Params /Size`) darüber liegt, wird abgelehnt, ohne dekodiert zu werden, und die Größe, die jeder Schritt erzeugt, wird begrenzt, bevor er läuft. `FlateDecode` (mit den PNG-Prädiktoren für 8 oder 16 Bit je Komponente und dem TIFF-Prädiktor für 8), `RunLengthDecode`, `ASCIIHexDecode`, `ASCII85Decode` und ein `Crypt`-Filter der Identität werden hier dekodiert, in jeder Reihenfolge verkettet; leere oder fehlende Parameter und Prädiktor 1 zählen als keine. Die Parameter eines Prädiktors werden zuerst gegen die Daten geprüft: eine Zeile, die nicht in die Daten passt, ein PNG-Zeilentyp außerhalb von 0 bis 4 oder Parameter, die keine positiven ganzen Zahlen sind, sind `unreadable_pdf`; eine kurze letzte Zeile bleibt kurz. `LZWDecode` dekodiert der reine Python-Dekodierer der PDF-Bibliothek, und nur, wenn die Datei eine Größe innerhalb der Grenze erklärt (ohne sie ist sie `unreadable_pdf`); auch sein Ergebnis wird geprüft. Jeder andere Filter, darunter die Bildfilter `DCTDecode`, `JPXDecode`, `CCITTFaxDecode` und `JBIG2Decode`, ist `unreadable_pdf` mit dem Filter in `found`, sodass kein Dekodierer läuft, der ein Programm starten oder eine Datei schreiben könnte. Eine Datei über der Grenze ist `too_large`;
+- alles Dekodieren einer PDF, auch von Dateien, die scheitern, ist durch `MAX_DECODED_PER_PDF` (40 MiB) begrenzt, und das gelesene XML einer PDF durch `MAX_PARSED_PER_PDF` (20 MiB): Platz für eine große Datei, die keine E-Rechnung ist, oder eine, der Daten fehlen, und eine E-Rechnung danach. Eine Datei, die nicht mehr hineinpasst, steht in `Reading.skipped`, und spätere, kleinere Dateien werden noch versucht;
+- die erste Datei, die sich ohne Befund liest, ist die Antwort, ebenso die erste, deren Befunde Einzelheiten betreffen (`too_many_lines`, `reduced_profile`, `unreadable_date`, `invalid_country`). Eine Lesung, der Daten fehlen (`incomplete`, `unreadable_amount`), wird behalten, während spätere Dateien versucht werden, und ist die Antwort, wenn keine sich besser liest;
+- eine zu große Datei, die vor der gelesenen kam, steht mit ihrem Grund in `Reading.skipped`; sie ist kein Befund;
+- liest sich keine, ist die Ablehnung der ersten die Antwort, mit ihrem Namen in `found`: die erste ist das XML, das das hybride Format erklärt, und eine DOCTYPE darin darf nicht hinter einer harmlosen späteren Datei verschwinden;
+- eine PDF, die nur Drucken oder Kopieren einschränkt, hat ein leeres Benutzerpasswort und wird damit geöffnet; eine mit AES verschlüsselte braucht dafür das Paket `cryptography` und ist ohne es `unreadable_pdf` mit einem `found`, das das Paket nennt; eine, die ein Passwort braucht, ist `encrypted_pdf`.
+
+`attached_names` antwortet bei einer PDF mit nichts; es nennt die Dokumente, mit denen eine XML-E-Rechnung nach eigener Angabe verschickt wird.
 
 ## Ein weiteres Format
 

@@ -30,7 +30,7 @@ Der Name der Bibliothek nennt mit Absicht keinen Standard: Jedes Format ist ein 
 
 ## Stand
 
-In Entwicklung, noch ohne Release. Die Bibliothek liest UN/CEFACT CII und OASIS UBL über die Schnittstelle `read` mit ihren festen Gründen und Befunden; ZUGFeRD 1.0 wird erkannt und mit Namen abgelehnt. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
+In Entwicklung, noch ohne Release. Die Bibliothek liest UN/CEFACT CII und OASIS UBL, als XML oder in eine PDF eingebettet, über die Schnittstelle `read` mit ihren festen Gründen und Befunden; ZUGFeRD 1.0 wird erkannt und mit Namen abgelehnt. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
 
 ## Voraussetzungen
 
@@ -49,7 +49,7 @@ pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-p
 ```python
 import einvoice_parser
 
-result = einvoice_parser.read(content)  # die Bytes einer Datei
+result = einvoice_parser.read(content)  # die Bytes einer XML-Datei oder einer PDF
 if isinstance(result, einvoice_parser.Refusal):
 	print(result.reason, result.found)  # etwa "not_an_einvoice" und die gefundene Wurzel
 elif result.findings:
@@ -68,7 +68,7 @@ Was `read` antwortet, jeder Grund und jeder Befund steht unter [Schnittstelle](d
 | OASIS UBL 2.1, wie EN 16931, XRechnung und Peppol BIS Billing sie nutzen | `Invoice` (`urn:oasis:names:specification:ubl:schema:xsd:Invoice-2`), `CreditNote` (`urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2`) | Rechnung und Gutschrift | gelesen |
 | ZUGFeRD 1.0 | `CrossIndustryDocument` (`urn:ferd:CrossIndustryDocument:invoice:1p0`) | | erkannt, abgelehnt mit `unsupported_format` |
 
-Jedes Profil eines gelesenen Formats wird gleich gelesen; das Profil steht neben den Daten:
+Jedes davon wird als XML-Datei oder in eine PDF eingebettet gelesen, unter den Namen der hybriden Formate (`factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml`) oder jedem anderen Namen auf `.xml`. Jedes Profil eines gelesenen Formats wird gleich gelesen; das Profil steht neben den Daten:
 
 | Profil | Spezifikationskennung endet auf oder enthält | Hinweis |
 |---|---|---|
@@ -86,8 +86,8 @@ Jedes Profil eines gelesenen Formats wird gleich gelesen; das Profil steht neben
 
 ## Abhängigkeiten
 
-- **pypdf**, die PDF-Bibliothek, die beide Leser, die es ersetzt, schon nutzen, um das XML zu finden, das eine PDF trägt. Verlangt als `>=6.21.4,<8`, damit sie sich neben dem exakten Pin von Frappe 16 auflösen lässt.
-- **cryptography**, mit der pypdf eine mit AES verschlüsselte PDF öffnet, deren Benutzerpasswort leer ist (eine PDF, die nur Drucken oder Kopieren einschränkt). Frappe installiert sie ohnehin.
+- **pypdf**, die PDF-Bibliothek, die beide Leser, die es ersetzt, schon nutzen, um eine PDF zu öffnen und das XML zu finden, das sie trägt. Die eingebetteten Dateien dekodiert die Bibliothek selbst (Flate, RunLength, ASCIIHex, ASCII85, die Prädiktoren PNG und TIFF), mit einer Grenze für ihre Größe; von den Dekodierern von pypdf läuft nur der in Python geschriebene für LZW, und nur für eine Datei, die eine Größe innerhalb der Grenze erklärt. Kein Bilddekodierer läuft, sodass kein Programm gestartet und keine Datei geschrieben wird. Verlangt als `>=6.21.4,<8`, damit sie sich neben dem exakten Pin von Frappe 16 auflösen lässt.
+- **cryptography**, mit der pypdf mit AES verschlüsselte PDFs entschlüsselt: eine PDF, die nur Drucken oder Kopieren einschränkt, ist verschlüsselt, oft mit AES, und hat ein leeres Benutzerpasswort, sodass ihre E-Rechnung lesbar ist. Ohne das Paket wird eine solche PDF als `unreadable_pdf` abgelehnt, und `found` nennt das Paket. Frappe installiert sie ohnehin.
 
 Das XML liest expat aus der Standardbibliothek.
 

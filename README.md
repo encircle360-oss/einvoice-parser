@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development, with no release yet. The library reads UN/CEFACT CII and OASIS UBL through the interface `read` with its stable reason codes and findings; ZUGFeRD 1.0 is recognised and refused by name. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development, with no release yet. The library reads UN/CEFACT CII and OASIS UBL, as XML or embedded in a PDF, through the interface `read` with its stable reason codes and findings; ZUGFeRD 1.0 is recognised and refused by name. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-p
 ```python
 import einvoice_parser
 
-result = einvoice_parser.read(content)  # the bytes of a file
+result = einvoice_parser.read(content)  # the bytes of an XML file or of a PDF
 if isinstance(result, einvoice_parser.Refusal):
 	print(result.reason, result.found)  # such as "not_an_einvoice" and the root that was found
 elif result.findings:
@@ -68,7 +68,7 @@ What `read` answers, every reason code and every finding are described under [In
 | OASIS UBL 2.1, as EN 16931, XRechnung and Peppol BIS Billing use it | `Invoice` (`urn:oasis:names:specification:ubl:schema:xsd:Invoice-2`), `CreditNote` (`urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2`) | invoice and credit note | read |
 | ZUGFeRD 1.0 | `CrossIndustryDocument` (`urn:ferd:CrossIndustryDocument:invoice:1p0`) | | recognised, refused with `unsupported_format` |
 
-Every profile of a format that is read is read the same way; the profile is reported beside the data:
+Each of them is read as an XML file or embedded in a PDF, under the names the hybrid formats use (`factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml`) or any other name ending in `.xml`. Every profile of a format that is read is read the same way; the profile is reported beside the data:
 
 | Profile | Specification identifier ends in or contains | Note |
 |---|---|---|
@@ -86,8 +86,8 @@ Every profile of a format that is read is read the same way; the profile is repo
 
 ## Dependencies
 
-- **pypdf**, the PDF library both readers it replaces already use, to find the XML a PDF carries. Asked for as `>=6.21.4,<8`, so that it resolves beside the exact pin of Frappe 16.
-- **cryptography**, with which pypdf opens a PDF encrypted with AES whose user password is empty (a PDF that only restricts printing or copying). Frappe installs it anyway.
+- **pypdf**, the PDF library both readers it replaces already use, to open a PDF and find the XML it carries. The library decodes the embedded files itself (Flate, RunLength, ASCIIHex, ASCII85, the PNG and TIFF predictors) with a bound on their size; of pypdf's decoders only its LZW decoder, written in Python, runs, and only for a file that declares a size within the limit. No image decoder runs, so no program is started and no file is written. Asked for as `>=6.21.4,<8`, so that it resolves beside the exact pin of Frappe 16.
+- **cryptography**, with which pypdf decrypts AES-encrypted PDFs: a PDF that only restricts printing or copying is encrypted, often with AES, and has an empty user password, so its e-invoice is readable. Without the package such a PDF is refused as `unreadable_pdf`, and `found` names the package. Frappe installs it anyway.
 
 The XML is parsed with expat from the standard library.
 

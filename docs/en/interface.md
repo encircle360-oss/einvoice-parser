@@ -6,9 +6,9 @@ This page describes what a consumer of the library calls and what it gets back. 
 
 ## Reading
 
-`read(content)` takes the bytes of a file and answers one of two things:
+`read(content)` takes the bytes of a file, an XML document or a PDF with one embedded, and answers one of two things:
 
-- a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"`), the `attachment` it was read from (`""` for an XML file), its `findings` and the embedded files `skipped` before it (for a PDF; each a `Skipped` with its name, reason and what was found, no finding, as it says nothing about the document read);
+- a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"` or `"pdf"`), the name of the embedded `attachment` it was read from (`""` for an XML file), its `findings` and the embedded files `skipped` before it (for a PDF; each a `Skipped` with its name, reason and what was found, no finding, as it says nothing about the document read);
 - a `Refusal`: a `reason` (a `Reason`) and what was `found` instead.
 
 It never raises, whatever its input: what the library does not foresee is a refusal `internal_error` that names the error. It touches neither the network nor the file system. The stable surface is what `einvoice_parser.__all__` names and `einvoice_parser.formats`; modules whose names start with an underscore are internal.
@@ -40,6 +40,9 @@ A refusal means there is no document to read. The values of `Reason` are stable;
 | `too_deep` | elements nested deeper than `MAX_DEPTH` (256) | the limit |
 | `not_an_einvoice` | well-formed XML whose root no registered format knows | the root as `{namespace}name` |
 | `unsupported_format` | a format the library recognises but does not read | the format and its root |
+| `unreadable_pdf` | a PDF that cannot be opened | the error of the PDF library |
+| `encrypted_pdf` | a PDF that needs a password to be opened | |
+| `no_embedded_xml` | a PDF that carries no embedded file ending in `.xml` | the names of the other embedded files |
 | `internal_error` | the library failed in a way it does not foresee; please report it with an invented document | the error |
 
 The root is recognised by its full namespace, not by its local name alone: `<Invoice xmlns="urn:example:other"/>` is no e-invoice.
@@ -102,6 +105,21 @@ A date is read when its format is 102 (YYYYMMDD) or when it has no format; a tim
 - an account is an IBAN when its number has the shape of one, else another account number; every PayeeFinancialAccount is listed, also one without a number, and the bank name is read;
 - the payment reference, the mandate and the debited account are the first of all payment means that are given; the due date is DueDate, else the first PaymentDueDate of a means;
 - of two TaxTotal (an invoice whose VAT is also stated in the accounting currency), the one whose TaxAmount is in the DocumentCurrencyCode, else the one with the subtotals, is the VAT total (BT-110); the other is `Totals.vat_accounting` with its currency (BT-111, BT-6). The standard prescribes no order.
+
+## PDF
+
+Bytes are a PDF when their first 1,024 bytes hold the mark `%PDF-`, unless they start as XML does (after an optional byte order mark and whitespace); every other input is parsed as XML. From a PDF (`einvoice_parser/_pdf.py`):
+
+- the name tree of the embedded files is walked by hand: no node twice, at most 32 levels deep and 10,000 nodes, so that a tree that loops or nests without end is read as far as it goes;
+- a file is named by its key in the name tree, its `/F` and its `/UF`; it is taken when one of them ends in `.xml`, in any case, and ranked by the best of them: first the names the hybrid formats use, in the order `factur-x.xml`, `zugferd-invoice.xml`, `xrechnung.xml`, `ubl-invoice.xml` (compared by the base name, so `dir/xrechnung.xml` counts), then any other; `Reading.attachment` is the name that matched. At most `MAX_EMBEDDED` (20) files in all are tried, also when many carry one name;
+- they are decoded one at a time and never beyond `MAX_BYTES`: a file whose declared size (`/Params /Size`) is beyond it is refused without being decoded, and the size each step will produce is bounded before the step runs. `FlateDecode` (with the PNG predictors for 8 or 16 bits per component and the TIFF predictor for 8), `RunLengthDecode`, `ASCIIHexDecode`, `ASCII85Decode` and an identity `Crypt` filter are decoded here, chained in any order; null or empty parameters and predictor 1 count as none. Predictor parameters are checked against the data first: a row that does not fit the data, a PNG row type outside 0 to 4 or parameters that are no positive integers are `unreadable_pdf`; a short last row stays short. `LZWDecode` is left to the pure-Python decoder of the PDF library, and only when the file declares a size within the limit (without one it is `unreadable_pdf`); its result is checked as well. Every other filter, the image filters `DCTDecode`, `JPXDecode`, `CCITTFaxDecode` and `JBIG2Decode` among them, is `unreadable_pdf` with the filter named in `found`, so that no decoder runs that could start a program or write a file. A file beyond the limit is `too_large`;
+- all decoding of one PDF, also of files that fail, is bounded by `MAX_DECODED_PER_PDF` (40 MiB), and the XML parsed of one PDF by `MAX_PARSED_PER_PDF` (20 MiB): room for a large file that is no e-invoice, or one whose data is missing, and an e-invoice after it. A file that no longer fits is listed in `Reading.skipped`, and later, smaller files are still tried;
+- the first file that reads without findings is the answer, and so is the first whose findings concern details (`too_many_lines`, `reduced_profile`, `unreadable_date`, `invalid_country`). A reading whose data is missing (`incomplete`, `unreadable_amount`) is kept while later files are tried, and is the answer when none reads better;
+- a too large file ranked before the one read is listed in `Reading.skipped`, with its reason; it is no finding;
+- when none reads, the refusal of the first one is the answer, with its name in `found`: the first is the XML the hybrid format declares, and a DOCTYPE in it must not be hidden behind a harmless later file;
+- a PDF that only restricts printing or copying has an empty user password and is opened with it; one encrypted with AES needs the package `cryptography` for that, and without it is `unreadable_pdf` with a `found` that names the package; one that needs a password is `encrypted_pdf`.
+
+`attached_names` answers nothing for a PDF; it names the documents an XML e-invoice says it is sent with.
 
 ## A further format
 
