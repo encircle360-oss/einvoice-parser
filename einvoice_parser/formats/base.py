@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from einvoice_parser._tree import Findings
+from einvoice_parser.formats.findings import Findings
 from einvoice_parser.model import Document
 from einvoice_parser.result import Syntax
 

@@ -15,6 +15,15 @@ class ProfileTest(TestCase):
 			("urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic", Profile.BASIC),
 			("urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended", Profile.EXTENDED),
 			("urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931", Profile.EN16931),
+			("urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:basic", Profile.BASIC),
+			("urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_1.2", Profile.XRECHNUNG),
+			("urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.0", Profile.XRECHNUNG),
+			("urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.2", Profile.XRECHNUNG),
+			(
+				"urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.1#conformant#"
+				"urn:xoev-de:kosit:extension:xrechnung_2.1",
+				Profile.XRECHNUNG_EXTENSION,
+			),
 			("urn:zugferd.de:2p0:minimum", Profile.MINIMUM),
 			("urn:zugferd.de:2p0:basicwl", Profile.BASIC_WL),
 			("urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic", Profile.BASIC),
@@ -43,6 +52,8 @@ class ProfileTest(TestCase):
 			"urn:example:basic",
 			"urn:example:minimum",
 			"urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0x",
+			"urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.1#conformant#"
+			"urn:xeinkauf.de:kosit:extension:xrechnung_2.1",
 		):
 			with self.subTest(specification=specification):
 				self.assertEqual(profile(specification), Profile.UNKNOWN)

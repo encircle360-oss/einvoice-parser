@@ -5,7 +5,6 @@ import xml.etree.ElementTree as ET
 
 from einvoice_parser._tree import (
 	EMPTY,
-	Findings,
 	all_of,
 	attribute,
 	block,
@@ -16,6 +15,7 @@ from einvoice_parser._tree import (
 	text,
 )
 from einvoice_parser.formats.base import FormatModule
+from einvoice_parser.formats.findings import Findings
 from einvoice_parser.model import (
 	Account,
 	Address,
