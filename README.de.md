@@ -38,11 +38,13 @@ In Entwicklung, noch ohne Release. Die Bibliothek liest UN/CEFACT CII und OASIS 
 
 ## Installation
 
-Es gibt noch kein Release. Sobald es eines gibt, wird die Bibliothek aus dem Repository an einem Tag installiert:
+Es gibt noch kein Release. Bis es eines gibt, wird die Bibliothek aus dem Repository an einem Commit installiert, später an einem Tag:
 
 ```sh
-pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@<tag>"
+pip install "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@<commit>"
 ```
+
+Jede Änderung des Pakets, die `main` erreicht, hebt seine Version (`0.1.0.devN`), sodass eine bestehende Installation mit demselben Befehl auf einen neueren Commit die neuere Version installiert. Eine Installation eines Commits von vor dieser Regel (Version `0.1.0.dev0`) wird mit `pip install --force-reinstall --no-deps "einvoice-parser @ git+https://github.com/encircle360-oss/einvoice-parser@<commit>"` ersetzt.
 
 ## Verwendung
 
