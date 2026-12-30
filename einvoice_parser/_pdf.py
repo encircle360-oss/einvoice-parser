@@ -23,11 +23,10 @@ from einvoice_parser.result import (
 	MAX_BYTES,
 	MAX_EMBEDDED,
 	Container,
-	Finding,
-	FindingCode,
 	Reading,
 	Reason,
 	Refusal,
+	Skipped,
 )
 
 KNOWN_NAMES = ("factur-x.xml", "zugferd-invoice.xml", "xrechnung.xml", "ubl-invoice.xml")
@@ -134,9 +133,8 @@ def _content(specification: object) -> bytes:
 	return data
 
 
-def _skipped(reading: Reading, names: list[str]) -> Reading:
-	findings = tuple(Finding(FindingCode.SKIPPED_EMBEDDED_FILE, "attachment", name) for name in names)
-	return dataclasses.replace(reading, findings=findings + reading.findings) if findings else reading
+def _skipped(reading: Reading, skipped: list[Skipped]) -> Reading:
+	return dataclasses.replace(reading, skipped=tuple(skipped)) if skipped else reading
 
 
 def read_pdf(content: bytes) -> Reading | Refusal:
@@ -154,14 +152,14 @@ def read_pdf(content: bytes) -> Reading | Refusal:
 	if not embedded:
 		return Refusal(Reason.NO_EMBEDDED_XML, ", ".join(sorted(name for name, _ in files)))
 	refusals: list[Refusal] = []
-	skipped: list[str] = []
+	skipped: list[Skipped] = []
 	with_findings: Reading | None = None
 	for name, specification in embedded[:MAX_EMBEDDED]:
 		try:
 			data = _content(specification)
 		except _TooLarge as error:
 			refusals.append(Refusal(Reason.TOO_LARGE, f"{name}: {error}"))
-			skipped.append(name)
+			skipped.append(Skipped(name, Reason.TOO_LARGE, str(error)))
 			continue
 		except Exception as error:  # a damaged stream can fail with any error of the PDF library
 			refusals.append(Refusal(Reason.UNREADABLE_PDF, f"{name}: {type(error).__name__}: {error}"[:200]))

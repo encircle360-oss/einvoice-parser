@@ -205,8 +205,8 @@ class HostilePdfTest(TestCase):
 		)
 		self.assertEqual((result.document.number, result.attachment), ("R-1", "z.xml"))
 		self.assertEqual(
-			[(finding.code, finding.value) for finding in result.findings],
-			[(FindingCode.SKIPPED_EMBEDDED_FILE, "factur-x.xml")],
+			[(item.name, item.reason) for item in result.skipped],
+			[("factur-x.xml", Reason.TOO_LARGE)],
 		)
 
 	def test_a_bomb_alone_is_too_large(self) -> None:
