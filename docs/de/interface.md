@@ -77,6 +77,19 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 | `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
 | `unknown` | jede andere Kennung, die wie geschrieben in `specification` bleibt |
 
+## CII
+
+`einvoice_parser/formats/cii.py` liest UN/CEFACT Cross Industry Invoice nach den Pfaden der Syntaxbindung von EN 16931. Über die Geschäftsbegriffe hinaus behält es:
+
+- jede vorausgehende Rechnung (BG-3), den Auftrag des Verkäufers und die Projektreferenz;
+- jede Partei mit ihren Kennungen (ID und jede GlobalID mit ihrem Schema), ihrer Registrierung mit Schema, USt-IdNr. und Steuernummer (Schemata VA und FC, in jeder Schreibung), den Anschriftszeilen getrennt, dem Land wie geschrieben und als geprüftem Code und dem Kontakt mit Person und Abteilung; die belieferte Partei (ShipToTradeParty);
+- die Positionen mit der Artikelnummer des Käufers, der Basismenge des Preises, der Notiz, dem Leistungszeitraum, der Bestellpositionsreferenz und jedem Nachlass und Zuschlag im Einzelnen;
+- die Nachlässe und Zuschläge des Dokuments im Einzelnen und die Aufschlüsselung der Umsatzsteuer mit dem Befreiungscode. Eine Zeile von `ApplicableTradeTax`, deren `TypeCode` weder leer noch `VAT` ist, ist keine Umsatzsteuerzeile und wird ausgelassen;
+- jeden Code eines Zahlungsmittels; jedes Empfängerkonto, das ein Zahlungsmittel nennt, auch eines nur mit BIC (`Payment.accounts`), und die mit IBAN oder anderer Kontonummer (`Payment.credit_transfers`); Mandat, Gläubiger-Identifikationsnummer und belastetes Konto und die Lastschrift, die sie ergeben (`Payment.direct_debit`);
+- die Skonti: die strukturierten Bedingungen (`ApplicableTradePaymentDiscountTerms`) oder, ohne sie, die Zeilen `#SKONTO#TAGE=…#PROZENT=…#BASISBETRAG=…#` der Zahlungsbedingungen, mit Dezimalpunkt oder -komma; `Payment.terms` sind die Zahlungsbedingungen ohne diese Zeilen, `Payment.terms_text` die Zahlungsbedingungen wie geschrieben.
+
+Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; eine Uhrzeit oder Zone hinter dem Datum wird übergangen, und ein Datum in einem anderen Format oder eines, das kein gültiges Datum ist, ist der Befund `unreadable_date`. Von zwei `TaxTotalAmount` (eine Rechnung, deren Umsatzsteuer auch in der Buchungswährung angegeben ist) ist das, dessen `currencyID` der `InvoiceCurrencyCode` ist, die Umsatzsteuer gesamt (BT-110), das andere `Totals.vat_accounting` mit seiner Währung (BT-111, BT-6); der Standard schreibt keine Reihenfolge vor.
+
 ## Ein weiteres Format
 
 Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule` namens `FORMAT`: seine Syntax, eine Bezeichnung, die qualifizierten Wurzeln, die es erkennt, und seine Funktion `read`, die das Wurzelelement und ein `Findings` bekommt und das `Document` und die Spezifikationskennung zurückgibt. Ein Formatmodul braucht nichts als `einvoice_parser.formats` (`FormatModule`, `Reader`, `Findings`) und `einvoice_parser.model`, kein internes Modul. Registriert wird es in `einvoice_parser/formats/__init__.py`, indem es in `REGISTRY` aufgenommen wird; sonst ändert sich nichts. Ein Format ohne Funktion `read` wird erkannt und mit `unsupported_format` und seiner Bezeichnung abgelehnt; ZUGFeRD 1.0 (Namensraum `urn:ferd:CrossIndustryDocument:invoice:1p0`) ist so registriert.

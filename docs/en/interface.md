@@ -77,6 +77,19 @@ A reading may carry findings: what keeps its data from being complete. The data 
 | `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
 | `unknown` | any other identifier, which stays in `specification` as written |
 
+## CII
+
+`einvoice_parser/formats/cii.py` reads UN/CEFACT Cross Industry Invoice by the paths of the syntax binding of EN 16931. Beyond the business terms it keeps:
+
+- every preceding invoice (BG-3), the sales order and the project reference;
+- every party with its identifiers (ID and every GlobalID with its scheme), its legal registration with its scheme, VAT identifier and tax number (schemes VA and FC, in any case), the address lines apart, the country as written and as a validated code, and the contact with person and department; the party delivered to (ShipToTradeParty);
+- the lines with the buyer's item identifier, the base quantity of the price, the note, the service period, the order line reference and every allowance and charge in detail;
+- the allowances and charges of the document in detail, and the VAT breakdown with the exemption code. A row of `ApplicableTradeTax` whose `TypeCode` is neither empty nor `VAT` is no VAT row and is left out;
+- every means code; every payee account a means lists, also one that names only a BIC (`Payment.accounts`), and those with an IBAN or another account number (`Payment.credit_transfers`); mandate, creditor identifier and debited account, and the direct debit they make (`Payment.direct_debit`);
+- the early payment discounts: the structured terms (`ApplicableTradePaymentDiscountTerms`) or, without them, the lines `#SKONTO#TAGE=…#PROZENT=…#BASISBETRAG=…#` of the payment terms, with a decimal point or comma; `Payment.terms` is the payment terms without those lines, `Payment.terms_text` the payment terms as written.
+
+A date is read when its format is 102 (YYYYMMDD) or when it has no format; a time or zone after the date is ignored, and a date in another format or that is no valid date is the finding `unreadable_date`. Of two `TaxTotalAmount` (an invoice whose VAT is also stated in the accounting currency), the one whose `currencyID` is the `InvoiceCurrencyCode` is the VAT total (BT-110), the other `Totals.vat_accounting` with its currency (BT-111, BT-6); the standard prescribes no order.
+
 ## A further format
 
 Each format is a module of `einvoice_parser/formats/` with a `FormatModule` named `FORMAT`: its syntax, a label, the qualified roots it recognises and its `read` function, which gets the root element and a `Findings` and returns the `Document` and the specification identifier. A format module needs nothing but `einvoice_parser.formats` (`FormatModule`, `Reader`, `Findings`) and `einvoice_parser.model`, no internal module. It is registered in `einvoice_parser/formats/__init__.py` by adding it to `REGISTRY`; nothing else changes. A format without a `read` function is recognised and refused with `unsupported_format` and its label; ZUGFeRD 1.0 (namespace `urn:ferd:CrossIndustryDocument:invoice:1p0`) is registered this way.

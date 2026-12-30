@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development, with no release yet. There is the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, and the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name; no format is read yet. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development, with no release yet. The library reads UN/CEFACT CII through the interface `read` with its stable reason codes and findings; ZUGFeRD 1.0 is recognised and refused by name. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -59,6 +59,23 @@ else:
 ```
 
 What `read` answers, every reason code and every finding are described under [Interface](docs/en/interface.md). The stable surface of the library is what `einvoice_parser.__all__` names, together with `einvoice_parser.formats` for registering a format; modules whose names start with an underscore are internal and may change at any time.
+
+## Supported formats and profiles
+
+| Format | Root (namespace) | Documents | State |
+|---|---|---|---|
+| UN/CEFACT Cross Industry Invoice (CII), as EN 16931, XRechnung, ZUGFeRD 2 and Factur-X use it | `CrossIndustryInvoice` (`urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100`) | invoice, credit note and every other document type code | read |
+| ZUGFeRD 1.0 | `CrossIndustryDocument` (`urn:ferd:CrossIndustryDocument:invoice:1p0`) | | recognised, refused with `unsupported_format` |
+
+Every profile of a format that is read is read the same way; the profile is reported beside the data:
+
+| Profile | Specification identifier ends in or contains | Note |
+|---|---|---|
+| EN 16931 | `urn:cen.eu:en16931:2017` | |
+| XRechnung | `xrechnung` | the extension of XRechnung as `xrechnung-extension` |
+| Peppol BIS Billing 3.0 | `peppol.eu:2017:poacc:billing` | |
+| BASIC, EXTENDED of ZUGFeRD 2 and Factur-X | `:basic`, `:extended` | |
+| MINIMUM, BASIC WL of ZUGFeRD 2 and Factur-X | `:minimum`, `:basicwl` | read, with the finding `reduced_profile` |
 
 ## What it deliberately does not do
 
