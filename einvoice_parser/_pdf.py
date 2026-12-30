@@ -88,7 +88,7 @@ def _files(reader: PdfReader) -> list[tuple[str, object]]:
 	root = _resolved(reader.trailer.get("/Root"))
 	names = _resolved(root.get("/Names")) if isinstance(root, DictionaryObject) else None
 	tree = names.get("/EmbeddedFiles") if isinstance(names, DictionaryObject) else None
-	found = []
+	found: list[tuple[str, object]] = []
 	for key, value in _entries(tree):
 		specification = _resolved(value)
 		if isinstance(specification, DictionaryObject):
