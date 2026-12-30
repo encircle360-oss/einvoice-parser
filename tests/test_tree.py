@@ -2,12 +2,12 @@
 
 import datetime
 import time
+import xml.etree.ElementTree as ET
 from decimal import Decimal
 from unittest import TestCase
 
 from einvoice_parser._tree import (
 	MAX_PLACES,
-	Findings,
 	all_of,
 	attribute,
 	block,
@@ -19,6 +19,7 @@ from einvoice_parser._tree import (
 	text,
 )
 from einvoice_parser._xml import parse
+from einvoice_parser.formats import Findings
 from einvoice_parser.model import Address, DiscountTerm
 from einvoice_parser.result import MAX_BYTES, FindingCode
 
@@ -217,6 +218,11 @@ class TextTest(TestCase):
 	def test_children_are_found_by_their_local_name_in_order(self) -> None:
 		self.assertEqual([item.text for item in all_of(self.root, "a")], ["  one \t two ", "second"])
 		self.assertEqual(all_of(self.root, "a"), all_of(self.root, "a"))
+
+	def test_an_element_built_elsewhere_is_searched_all_the_same(self) -> None:
+		built = ET.Element("r")
+		ET.SubElement(built, "{urn:example:p}a").text = "one"
+		self.assertEqual([text(built, "a"), text(built, "a")], ["one", "one"])
 
 	def test_an_attribute_is_trimmed(self) -> None:
 		self.assertEqual(attribute(find(self.root, "c"), "format"), "102")

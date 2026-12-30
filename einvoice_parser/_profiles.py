@@ -16,6 +16,7 @@ PROFILES: dict[str, Profile] = {
 	"urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic": Profile.BASIC,
 	"urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended": Profile.EXTENDED,
 	"urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931": Profile.EN16931,
+	"urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:basic": Profile.BASIC,
 	# ZUGFeRD 2.0; its EN 16931 profile is the identifier of the standard itself.
 	"urn:zugferd.de:2p0:minimum": Profile.MINIMUM,
 	"urn:zugferd.de:2p0:basicwl": Profile.BASIC_WL,
@@ -23,10 +24,15 @@ PROFILES: dict[str, Profile] = {
 	"urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended": Profile.EXTENDED,
 	"urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0": Profile.PEPPOL_BIS_BILLING_3,
 }
-_XRECHNUNG = re.compile(r"urn:cen\.eu:en16931:2017#compliant#urn:xeinkauf\.de:kosit:xrechnung_[0-9]+\.[0-9]+")
+# XRechnung from 2.3 on (urn:xeinkauf.de), and its versions 1.2 to 2.2 (urn:xoev-de), with their extensions.
+_XRECHNUNG = re.compile(
+	r"urn:cen\.eu:en16931:2017#compliant#urn:(?:xeinkauf\.de:kosit|xoev-de:kosit:standard):xrechnung_[0-9]+\.[0-9]+"
+)
 _XRECHNUNG_EXTENSION = re.compile(
 	r"urn:cen\.eu:en16931:2017#compliant#urn:xeinkauf\.de:kosit:xrechnung_[0-9]+\.[0-9]+"
 	r"#conformant#urn:xeinkauf\.de:kosit:extension:xrechnung_[0-9]+\.[0-9]+"
+	r"|urn:cen\.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_[0-9]+\.[0-9]+"
+	r"#conformant#urn:xoev-de:kosit:extension:xrechnung_[0-9]+\.[0-9]+"
 )
 
 REDUCED = frozenset({Profile.MINIMUM, Profile.BASIC_WL})

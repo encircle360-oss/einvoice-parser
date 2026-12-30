@@ -1,8 +1,8 @@
 """An XML document read by the format its root belongs to, with the findings every format shares."""
 
 from einvoice_parser import _profiles, _xml
-from einvoice_parser._tree import Findings, local
-from einvoice_parser.formats import registered
+from einvoice_parser._tree import local
+from einvoice_parser.formats import Findings, registered
 from einvoice_parser.result import MAX_LINES, Container, FindingCode, Format, Reading, Reason, Refusal
 
 
