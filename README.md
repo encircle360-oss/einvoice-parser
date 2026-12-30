@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development, with no release yet. The library reads UN/CEFACT CII through the interface `read` with its stable reason codes and findings; ZUGFeRD 1.0 is recognised and refused by name. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development, with no release yet. The library reads UN/CEFACT CII and OASIS UBL through the interface `read` with its stable reason codes and findings; ZUGFeRD 1.0 is recognised and refused by name. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -65,6 +65,7 @@ What `read` answers, every reason code and every finding are described under [In
 | Format | Root (namespace) | Documents | State |
 |---|---|---|---|
 | UN/CEFACT Cross Industry Invoice (CII), as EN 16931, XRechnung, ZUGFeRD 2 and Factur-X use it | `CrossIndustryInvoice` (`urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100`) | invoice, credit note and every other document type code | read |
+| OASIS UBL 2.1, as EN 16931, XRechnung and Peppol BIS Billing use it | `Invoice` (`urn:oasis:names:specification:ubl:schema:xsd:Invoice-2`), `CreditNote` (`urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2`) | invoice and credit note | read |
 | ZUGFeRD 1.0 | `CrossIndustryDocument` (`urn:ferd:CrossIndustryDocument:invoice:1p0`) | | recognised, refused with `unsupported_format` |
 
 Every profile of a format that is read is read the same way; the profile is reported beside the data:
