@@ -7,6 +7,7 @@ from typing import Any
 from unittest import TestCase, mock
 
 from pypdf import PdfReader
+from pypdf.errors import LimitReachedError
 
 import einvoice_parser
 from einvoice_parser import _pdf as pdf
@@ -173,7 +174,7 @@ class RefusalTest(TestCase):
 			self.assertEqual(reading(after).document.number, "AFTER-1")
 			self.assertEqual(
 				refusal(samples.pdf(("factur-x.xml", oversized))),
-				Refusal(Reason.TOO_LARGE, f"factur-x.xml: {len(oversized)} bytes"),
+				Refusal(Reason.TOO_LARGE, f"factur-x.xml: decodes beyond {len(small)} bytes"),
 			)
 
 	def test_only_the_first_embedded_files_are_looked_at(self) -> None:
@@ -259,7 +260,9 @@ class HostilePdfTest(TestCase):
 		self.assertEqual(refusal(handmade.build(found)).reason, Reason.NO_EMBEDDED_XML)
 
 	def test_a_filter_the_reader_does_not_inflate_is_unreadable(self) -> None:
-		hex_stream = b"<< /Type /EmbeddedFile /Filter /ASCIIHexDecode /Length 4 >>\nstream\n3C61\nendstream"
+		hex_stream = (
+			b"<< /Type /EmbeddedFile /Filter /RunLengthDecode /Length 4 >>\nstream\n\x00<\x80\nendstream"
+		)
 		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", hex_stream)])).reason, Reason.UNREADABLE_PDF)
 		broken = b"<< /Type /EmbeddedFile /Filter /FlateDecode /Length 4 >>\nstream\nnope\nendstream"
 		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", broken)])).reason, Reason.UNREADABLE_PDF)
@@ -400,6 +403,33 @@ class FiltersTest(TestCase):
 		stream = handmade.encoded(predicted, ["/FlateDecode"], f"<< /Predictor 12 /Columns {columns} >>")
 		self.assertEqual(self.number(stream), "R-1")
 
+	def test_every_png_predictor_type(self) -> None:
+		for kinds, colors in (((0, 1, 2, 3, 4), 1), ((4, 3, 1), 2)):
+			with self.subTest(kinds=kinds, colors=colors):
+				columns = 12
+				predicted = handmade.png(handmade.invoice(), columns, kinds, step=colors)
+				parms = f"<< /Predictor 15 /Colors {colors} /Columns {columns // colors} >>"
+				self.assertEqual(self.number(handmade.encoded(predicted, ["/FlateDecode"], parms)), "R-1")
+
+	def test_ascii_text_that_is_no_hex_or_ascii85_is_unreadable(self) -> None:
+		for filters, body in ((["/ASCIIHexDecode"], b"3C6Z>"), (["/ASCII85Decode"], b"v~>")):
+			with self.subTest(filters=filters):
+				stream = (
+					b"<< /Type /EmbeddedFile /Filter "
+					+ filters[0].encode()
+					+ b" /Length %d >>\nstream\n" % len(body)
+					+ body
+					+ b"\nendstream"
+				)
+				self.assertEqual(
+					refusal(handmade.pdf([("factur-x.xml", stream)])).reason, Reason.UNREADABLE_PDF
+				)
+
+	def test_a_limit_of_the_pdf_library_is_too_large(self) -> None:
+		stream = handmade.encoded(handmade.invoice(), ["/RunLengthDecode"], size=100)
+		with mock.patch("pypdf.generic.StreamObject.get_data", side_effect=LimitReachedError("limit")):
+			self.assertEqual(refusal(handmade.pdf([("factur-x.xml", stream)])).reason, Reason.TOO_LARGE)
+
 	def test_a_tiff_predictor_after_flate(self) -> None:
 		data = handmade.invoice()
 		differenced = bytes([data[0]]) + bytes(
@@ -434,8 +464,10 @@ class FiltersTest(TestCase):
 			refusal(handmade.pdf([("factur-x.xml", handmade.encoded(data, ["/LZWDecode"]))])).reason,
 			Reason.UNREADABLE_PDF,
 		)
-		lying = handmade.encoded(b"<a>" + b" " * MAX_BYTES + b"</a>", ["/LZWDecode"], size=100)
+		lying = handmade.encoded(b"<a>" + b" " * MAX_BYTES + b"</a>", ["/RunLengthDecode"], size=100)
 		self.assertEqual(refusal(handmade.pdf([("factur-x.xml", lying)])).reason, Reason.TOO_LARGE)
+		honest = handmade.encoded(data, ["/RunLengthDecode", "/FlateDecode"], size=len(data))
+		self.assertEqual(self.number(honest), "R-1")
 
 	def test_a_hex_bomb_is_bounded_by_the_size_of_the_pdf(self) -> None:
 		stream = handmade.encoded(b"<a>" + b" " * MAX_BYTES + b"</a>", ["/ASCIIHexDecode", "/FlateDecode"])

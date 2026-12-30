@@ -91,6 +91,8 @@ def encoded(data: bytes, filters: list[str], parms: str = "", size: int | None =
 			body = base64.a85encode(body) + b"~>"
 		elif name == "/LZWDecode":
 			body = lzw(body)
+		elif name == "/RunLengthDecode":
+			body = run_length(body)
 	listed = b"/Filter [" + b" ".join(name.encode() for name in filters) + b"] " if filters else b""
 	decode = f"/DecodeParms {parms} ".encode() if parms else b""
 	declared = f"/Params << /Size {size} >> ".encode() if size is not None else b""
@@ -105,21 +107,50 @@ def encoded(data: bytes, filters: list[str], parms: str = "", size: int | None =
 	)
 
 
-def png_up(data: bytes, columns: int) -> bytes:
-	"""Rows of ``columns`` bytes, each with the PNG predictor Up (2) applied."""
+def png(data: bytes, columns: int, kinds: tuple[int, ...] = (2,), step: int = 1) -> bytes:
+	"""Rows of ``columns`` bytes, padded with blanks, each with a PNG predictor applied, taking ``kinds`` in turn:
+	0 none, 1 Sub, 2 Up, 3 Average, 4 Paeth; ``step`` bytes per pixel."""
 	rows = [data[start : start + columns].ljust(columns, b" ") for start in range(0, len(data), columns)]
 	out = bytearray()
 	previous = bytes(columns)
-	for row in rows:
-		out.append(2)
-		out += bytes((value - above) % 256 for value, above in zip(row, previous, strict=True))
+	for number, row in enumerate(rows):
+		kind = kinds[number % len(kinds)]
+		out.append(kind)
+		for index, value in enumerate(row):
+			left = row[index - step] if index >= step else 0
+			above = previous[index]
+			corner = previous[index - step] if index >= step else 0
+			guess = left + above - corner
+			paeth = min(
+				(abs(guess - left), 0, left), (abs(guess - above), 1, above), (abs(guess - corner), 2, corner)
+			)[2]
+			base = (0, left, above, (left + above) // 2, paeth)[kind]
+			out.append((value - base) % 256)
 		previous = row
 	return bytes(out)
 
 
+def png_up(data: bytes, columns: int) -> bytes:
+	return png(data, columns)
+
+
+def run_length(data: bytes) -> bytes:
+	"""RunLengthDecode as a PDF writes it, every byte as a run of one, runs of 128 equal bytes as two bytes."""
+	out = bytearray()
+	index = 0
+	while index < len(data):
+		if data[index : index + 128] == bytes([data[index]]) * 128:
+			out += bytes([129, data[index]])
+			index += 128
+		else:
+			out += bytes([0, data[index]])
+			index += 1
+	return bytes(out + b"\x80")
+
+
 def lzw(data: bytes) -> bytes:
-	"""LZW as the PDF filter LZWDecode writes it: 9 to 12 bit codes, clear code 256, end of data 257, early
-	change."""
+	"""LZW as the PDF filter LZWDecode writes it, for data short enough that its table stays below 512 entries:
+	9 bit codes, clear code 256, end of data 257."""
 	table = {bytes([value]): value for value in range(256)}
 	codes = [256]
 	width_next, current = 258, b""
