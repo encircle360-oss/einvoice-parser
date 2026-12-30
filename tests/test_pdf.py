@@ -712,3 +712,71 @@ class NoProgramTest(TestCase):
 				with mock.patch("pypdf.generic.StreamObject.get_data", side_effect=AssertionError("decoded")):
 					found = refusal(handmade.pdf([("factur-x.xml", stream)]))
 				self.assertEqual((found.reason, name in found.found), (Reason.UNREADABLE_PDF, True))
+
+
+def packed_png(
+	data: bytes, columns: int, colors: int, bits: int, kinds: tuple[int, ...]
+) -> tuple[bytes, int]:
+	"""``data`` as rows of ``columns`` pixels of ``colors`` components of ``bits`` bits, packed into bytes as PNG
+	does, with the PNG row types applied in turn; and the number of bytes of a row."""
+	width = (columns * colors * bits + 7) // 8
+	return handmade.png(data, width, kinds, step=max(1, colors * bits // 8)), width
+
+
+class PredictorParameterTest(TestCase):
+	"""Predictor parameters given as references to other objects, and PNG predictors for fewer than 8 bits per
+	component."""
+
+	def test_parameters_given_as_references_are_resolved(self) -> None:
+		columns = 16
+		predicted = handmade.png(handmade.invoice(), columns)
+		found = handmade.objects(
+			[
+				(
+					"factur-x.xml",
+					handmade.encoded(predicted, ["/FlateDecode"], "<< /Predictor 98 0 R /Columns 99 0 R >>"),
+				)
+			]
+		)
+		found[98], found[99] = b"12", str(columns).encode()
+		self.assertEqual(reading(handmade.build(found)).document.number, "R-1")
+		found[99] = b"(sixteen)"
+		self.assertEqual(refusal(handmade.build(found)).reason, Reason.UNREADABLE_PDF)
+
+	def test_png_rows_of_fewer_than_8_bits_per_component_as_the_pdf_library_decodes_them(self) -> None:
+		data = handmade.invoice()
+		for bits, colors, columns, kinds in (
+			(4, 2, 30, (0, 1, 2, 3, 4)),
+			(2, 4, 30, (4, 3, 2, 1)),
+			(1, 8, 30, (1, 4)),
+			(4, 1, 40, (0, 2)),
+			(1, 1, 64, (2, 0)),
+			(2, 1, 48, (0,)),
+		):
+			with self.subTest(bits=bits, colors=colors):
+				predicted, width = packed_png(data, columns, colors, bits, kinds)
+				parms = f"<< /Predictor 15 /Colors {colors} /BitsPerComponent {bits} /Columns {columns} >>"
+				content = handmade.pdf(
+					[("factur-x.xml", handmade.encoded(predicted, ["/FlateDecode"], parms))]
+				)
+				library = PdfReader(io.BytesIO(content)).attachments["factur-x.xml"][0]
+				ours = pdf._content(pdf._files(PdfReader(io.BytesIO(content)))[0][2])
+				self.assertEqual(ours, library)
+				self.assertEqual(ours[: len(data)], data)
+
+	def test_a_png_row_of_fewer_bits_is_bounded_like_the_others(self) -> None:
+		for columns in (2**31, 10**9):
+			with self.subTest(columns=columns):
+				started = time.perf_counter()
+				self.assertEqual(refusal(predicted(columns, bits=1)).reason, Reason.UNREADABLE_PDF)
+				self.assertLess(time.perf_counter() - started, 1)
+
+	def test_the_tiff_predictor_takes_8_bits_per_component_only(self) -> None:
+		for bits in (1, 2, 4, 16):
+			with self.subTest(bits=bits):
+				self.assertEqual(refusal(predicted(8, predictor=2, bits=bits)).reason, Reason.UNREADABLE_PDF)
+
+	def test_bits_per_component_the_predictors_do_not_know(self) -> None:
+		for bits in (3, 5, 32):
+			with self.subTest(bits=bits):
+				self.assertEqual(refusal(predicted(8, bits=bits)).reason, Reason.UNREADABLE_PDF)
