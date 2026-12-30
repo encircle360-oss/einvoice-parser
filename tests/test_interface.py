@@ -1,15 +1,27 @@
 """The interface: what is refused and why, what is dangerous, and how a format registered in one place is read.
 The refusals and the safety cases are those of the readers the library replaces."""
 
+import time
 import xml.etree.ElementTree as ET
+from decimal import Decimal
 from unittest import TestCase, mock
 
 import einvoice_parser
 from einvoice_parser import formats
+from einvoice_parser._tree import Findings, text
 from einvoice_parser.formats.base import FormatModule
 from einvoice_parser.model import Document, Line, Totals
-from einvoice_parser.result import MAX_BYTES, MAX_DEPTH, MAX_LINES, FindingCode, Reading, Reason, Refusal
-from einvoice_parser.tree import Findings, text
+from einvoice_parser.result import (
+	MAX_BYTES,
+	MAX_DEPTH,
+	MAX_ELEMENTS,
+	MAX_LINES,
+	FindingCode,
+	Reading,
+	Reason,
+	Refusal,
+)
+from tests.bounds import measured
 from tests.samples import documents as samples
 
 CII_NS = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
@@ -46,8 +58,8 @@ class RefusalTest(TestCase):
 	def test_something_that_is_no_bytes(self) -> None:
 		for content in ("<a/>", None, 7, memoryview(b"<a/>")):
 			with self.subTest(content=content):
-				self.assertEqual(refusal(content).reason, Reason.TOO_LARGE)
-		self.assertEqual(refusal(None).found, "NoneType, not bytes")
+				self.assertEqual(refusal(content).reason, Reason.NOT_BYTES)
+		self.assertEqual(refusal(None).found, "NoneType")
 
 	def test_a_bytearray_is_read_like_bytes(self) -> None:
 		self.assertEqual(refusal(bytearray(b"<root/>")).reason, Reason.NOT_AN_EINVOICE)
@@ -68,6 +80,7 @@ class RefusalTest(TestCase):
 		self.assertEqual(
 			[reason.value for reason in Reason],
 			[
+				"not_bytes",
 				"too_large",
 				"not_xml",
 				"doctype",
@@ -77,12 +90,89 @@ class RefusalTest(TestCase):
 				"unreadable_pdf",
 				"encrypted_pdf",
 				"no_embedded_xml",
+				"internal_error",
 			],
 		)
 		self.assertEqual(
 			[code.value for code in FindingCode],
-			["incomplete", "unreadable_amount", "too_many_lines", "reduced_profile"],
+			[
+				"incomplete",
+				"unreadable_amount",
+				"too_many_lines",
+				"reduced_profile",
+				"unreadable_date",
+				"invalid_country",
+				"skipped_embedded_file",
+			],
 		)
+
+
+ENCODINGS_NOT_READ = (
+	"shift_jis",
+	"utf-7",
+	"euc-jp",
+	"big5",
+	"gbk",
+	"gb18030",
+	"cp932",
+	"utf-32",
+	"utf_16_le",
+	"punycode",
+	"zlib",
+	"rot13",
+	"base64",
+	"hex",
+	"quopri",
+	"uu",
+	"bz2",
+	"x-nonexistent",
+	"mbcs",
+	"idna",
+	"undefined",
+)
+"""Declared encodings expat cannot read: multi-byte encodings, codecs that are no text encoding, unknown names."""
+ENCODINGS_ANSWERED = ("iso-2022-jp", "hz", "cp037", "utf-16-be")
+"""Declared encodings whose bytes, here ASCII, may or may not parse; whatever they give, it is an answer."""
+ENCODINGS_READ = ("utf-8", "utf-8-sig", "ISO-8859-1", "US-ASCII", "koi8-r", "mac-roman", "windows-1252")
+
+
+def declared(encoding: str, body: bytes = b"<root/>") -> bytes:
+	return f'<?xml version="1.0" encoding="{encoding}"?>'.encode() + body
+
+
+class EncodingTest(TestCase):
+	"""Whatever encoding a document declares, the answer is a reading or a refusal; never an exception."""
+
+	def test_an_encoding_the_parser_cannot_read_is_no_xml(self) -> None:
+		for encoding in ENCODINGS_NOT_READ:
+			with self.subTest(encoding=encoding):
+				self.assertEqual(refusal(declared(encoding)).reason, Reason.NOT_XML)
+				self.assertEqual(einvoice_parser.attached_names(declared(encoding)), ())
+
+	def test_an_encoding_the_parser_reads_is_parsed(self) -> None:
+		for encoding in ENCODINGS_READ:
+			with self.subTest(encoding=encoding):
+				self.assertEqual(refusal(declared(encoding)), Refusal(Reason.NOT_AN_EINVOICE, "root"))
+
+	def test_any_declared_encoding_gives_an_answer(self) -> None:
+		for encoding in ENCODINGS_ANSWERED:
+			with self.subTest(encoding=encoding):
+				self.assertIsInstance(einvoice_parser.read(declared(encoding)), Reading | Refusal)
+
+	def test_a_doctype_in_a_single_byte_encoding_is_refused(self) -> None:
+		for encoding in ("windows-1252", "koi8-r"):
+			with self.subTest(encoding=encoding):
+				content = f'<?xml version="1.0" encoding="{encoding}"?><!DOCTYPE d><d/>'.encode(encoding)
+				self.assertEqual(refusal(content).reason, Reason.DOCTYPE)
+
+
+class BackstopTest(TestCase):
+	"""What the library does not foresee is a refusal that names it, never an exception and never silence."""
+
+	def test_an_error_inside_the_library_is_a_refusal_of_its_own(self) -> None:
+		with mock.patch.object(einvoice_parser._reader, "read_xml", side_effect=RecursionError("deep")):
+			self.assertEqual(refusal(b"<root/>"), Refusal(Reason.INTERNAL_ERROR, "RecursionError: deep"))
+			self.assertEqual(einvoice_parser.attached_names(b"<root/>"), ())
 
 
 class SafetyTest(TestCase):
@@ -118,6 +208,23 @@ class SafetyTest(TestCase):
 	def test_deeply_nested_elements_are_refused(self) -> None:
 		deep = b"<a>" * 5000 + b"</a>" * 5000
 		self.assertEqual(refusal(deep), Refusal(Reason.TOO_DEEP, f"deeper than {MAX_DEPTH} elements"))
+
+	def test_more_elements_than_the_limit_are_refused(self) -> None:
+		allowed = b"<r>" + b"<a/>" * (MAX_ELEMENTS - 1) + b"</r>"
+		self.assertEqual(refusal(allowed).reason, Reason.NOT_AN_EINVOICE)
+		beyond = b"<r>" + b"<a/>" * MAX_ELEMENTS + b"</r>"
+		self.assertEqual(refusal(beyond), Refusal(Reason.TOO_LARGE, f"more than {MAX_ELEMENTS} elements"))
+
+	def test_ten_mebibytes_of_elements_take_bounded_time_and_memory(self) -> None:
+		seconds, mebibytes, answer = measured(
+			"import einvoice_parser\n"
+			"from einvoice_parser import MAX_BYTES\n"
+			"result = einvoice_parser.read(b'<r>' + b'<a/>' * ((MAX_BYTES - 7) // 4) + b'</r>')\n"
+			"print(result.reason.value)\n"
+		)
+		self.assertEqual(answer, "too_large")
+		self.assertLess(seconds, 10)
+		self.assertLess(mebibytes, 400)
 
 	def test_nesting_up_to_the_limit_is_parsed(self) -> None:
 		allowed = b"<a>" * MAX_DEPTH + b"</a>" * MAX_DEPTH
@@ -191,7 +298,7 @@ class RegistryTest(TestCase):
 	def test_a_reduced_profile_is_a_finding_that_names_it(self) -> None:
 		for specification, profile in (
 			("urn:factur-x.eu:1p0:minimum", "minimum"),
-			("urn:factur-x.eu:1p0:basicwl", "basic-wl"),
+			("urn:zugferd.de:2p0:basicwl", "basic-wl"),
 		):
 			with self.subTest(profile=profile):
 				reading = self.reading(bill(f"<Number>B-1</Number><Spec>{specification}</Spec>"))
@@ -204,3 +311,20 @@ class RegistryTest(TestCase):
 			with self.subTest(content=content):
 				self.assertEqual(einvoice_parser.attached_names(content), ())
 		self.assertEqual(einvoice_parser.attached_names(bill("<Number>B-1</Number>")), ())
+
+
+class WideDocumentTest(TestCase):
+	"""A document with very many children is read in time: each element's children are indexed once."""
+
+	def setUp(self) -> None:
+		patcher = mock.patch.object(formats, "REGISTRY", (*formats.REGISTRY, EXAMPLE))
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+	def test_the_most_children_a_document_may_have_are_looked_up_quickly(self) -> None:
+		content = bill("<Number>B-1</Number>" + "<Other/>" * (MAX_ELEMENTS - 3), "<Gross>5</Gross>")
+		started = time.perf_counter()
+		result = einvoice_parser.read(content)
+		self.assertLess(time.perf_counter() - started, 10)
+		assert isinstance(result, Reading)
+		self.assertEqual((result.document.number, result.document.totals.gross), ("B-1", Decimal(5)))
