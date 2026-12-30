@@ -86,7 +86,7 @@ Jedes davon wird als XML-Datei oder in eine PDF eingebettet gelesen, unter den N
 
 ## Abhängigkeiten
 
-- **pypdf**, die PDF-Bibliothek, die beide Leser, die es ersetzt, schon nutzen, um das XML zu finden, das eine PDF trägt. Verlangt als `>=6.21.4,<8`, damit sie sich neben dem exakten Pin von Frappe 16 auflösen lässt.
+- **pypdf**, die PDF-Bibliothek, die beide Leser, die es ersetzt, schon nutzen, um eine PDF zu öffnen und das XML zu finden, das sie trägt. Die eingebetteten Dateien dekodiert die Bibliothek selbst (Flate, RunLength, ASCIIHex, ASCII85, die Prädiktoren PNG und TIFF), mit einer Grenze für ihre Größe; von den Dekodierern von pypdf läuft nur der in Python geschriebene für LZW, und nur für eine Datei, die eine Größe innerhalb der Grenze erklärt. Kein Bilddekodierer läuft, sodass kein Programm gestartet und keine Datei geschrieben wird. Verlangt als `>=6.21.4,<8`, damit sie sich neben dem exakten Pin von Frappe 16 auflösen lässt.
 - **cryptography**, mit der pypdf mit AES verschlüsselte PDFs entschlüsselt: eine PDF, die nur Drucken oder Kopieren einschränkt, ist verschlüsselt, oft mit AES, und hat ein leeres Benutzerpasswort, sodass ihre E-Rechnung lesbar ist. Ohne das Paket wird eine solche PDF als `unreadable_pdf` abgelehnt, und `found` nennt das Paket. Frappe installiert sie ohnehin.
 
 Das XML liest expat aus der Standardbibliothek.

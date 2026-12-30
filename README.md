@@ -86,7 +86,7 @@ Each of them is read as an XML file or embedded in a PDF, under the names the hy
 
 ## Dependencies
 
-- **pypdf**, the PDF library both readers it replaces already use, to find the XML a PDF carries. Asked for as `>=6.21.4,<8`, so that it resolves beside the exact pin of Frappe 16.
+- **pypdf**, the PDF library both readers it replaces already use, to open a PDF and find the XML it carries. The library decodes the embedded files itself (Flate, RunLength, ASCIIHex, ASCII85, the PNG and TIFF predictors) with a bound on their size; of pypdf's decoders only its LZW decoder, written in Python, runs, and only for a file that declares a size within the limit. No image decoder runs, so no program is started and no file is written. Asked for as `>=6.21.4,<8`, so that it resolves beside the exact pin of Frappe 16.
 - **cryptography**, with which pypdf decrypts AES-encrypted PDFs: a PDF that only restricts printing or copying is encrypted, often with AES, and has an empty user password, so its e-invoice is readable. Without the package such a PDF is refused as `unreadable_pdf`, and `found` names the package. Frappe installs it anyway.
 
 The XML is parsed with expat from the standard library.
