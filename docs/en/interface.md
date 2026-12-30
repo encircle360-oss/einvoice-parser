@@ -89,7 +89,7 @@ A reading may carry findings: what keeps its data from being complete. The data 
 - every means code; every payee account a means lists, also one that names only a BIC (`Payment.accounts`), and those with an IBAN or another account number (`Payment.credit_transfers`); mandate, creditor identifier and debited account, and the direct debit they make (`Payment.direct_debit`);
 - the early payment discounts: the structured terms (`ApplicableTradePaymentDiscountTerms`) or, without them, the lines `#SKONTO#TAGE=…#PROZENT=…#BASISBETRAG=…#` of the payment terms, with a decimal point or comma; `Payment.terms` is the payment terms without those lines, `Payment.terms_text` the payment terms as written.
 
-A date is read when its format is 102 (YYYYMMDD) or when it has no format; a time or zone after the date is ignored.
+A date is read when its format is 102 (YYYYMMDD) or when it has no format; a time or zone after the date is ignored, and a date in another format or that is no valid date is the finding `unreadable_date`. Of two `TaxTotalAmount` (an invoice whose VAT is also stated in the accounting currency), the one whose `currencyID` is the `InvoiceCurrencyCode` is the VAT total (BT-110), the other `Totals.vat_accounting` with its currency (BT-111, BT-6); the standard prescribes no order.
 
 ## A further format
 

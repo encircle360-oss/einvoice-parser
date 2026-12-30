@@ -147,6 +147,17 @@ def _vat(node: ET.Element, findings: Findings, where: str) -> VatRow:
 	)
 
 
+def _vat_totals(totals: list[ET.Element], currency: str) -> tuple[ET.Element, ET.Element | None]:
+	"""The VAT total in the currency of the document (BT-110) and the one in the accounting currency (BT-111), when
+	the document gives two. EN 16931 prescribes no order: the one whose currencyID is the currency of the document
+	is BT-110, else the first."""
+	if not totals:
+		return EMPTY, None
+	own = next((item for item in totals if attribute(item, "currencyID") == currency), totals[0])
+	other = next((item for item in totals if item is not own), None)
+	return own, other
+
+
 def _account(node: ET.Element) -> Account | None:
 	"""The account of a payment means: one with a number or at least a BIC, None for a means without either."""
 	account = find(node, "PayeePartyCreditorFinancialAccount")
@@ -206,6 +217,10 @@ def read(root: ET.Element, findings: Findings) -> tuple[Document, str]:
 	period = find(settlement, "BillingSpecifiedPeriod")
 	sums = find(settlement, "SpecifiedTradeSettlementHeaderMonetarySummation")
 	payee = _party(find(settlement, "PayeeTradeParty"), findings, "payee")
+	vat_total, accounting = _vat_totals(
+		all_of(sums, "TaxTotalAmount"), text(settlement, "InvoiceCurrencyCode")
+	)
+
 	data = Document(
 		type_code=text(document, "TypeCode"),
 		number=text(document, "ID"),
@@ -253,11 +268,15 @@ def read(root: ET.Element, findings: Findings) -> tuple[Document, str]:
 			allowances=findings.number(text(sums, "AllowanceTotalAmount"), "totals.allowances"),
 			charges=findings.number(text(sums, "ChargeTotalAmount"), "totals.charges"),
 			net=findings.number(text(sums, "TaxBasisTotalAmount"), "totals.net"),
-			vat=findings.number(text(sums, "TaxTotalAmount"), "totals.vat"),
+			vat=findings.number(text(vat_total), "totals.vat"),
 			gross=findings.number(text(sums, "GrandTotalAmount"), "totals.gross"),
 			prepaid=findings.number(text(sums, "TotalPrepaidAmount"), "totals.prepaid"),
 			rounding=findings.number(text(sums, "RoundingAmount"), "totals.rounding"),
 			due=findings.number(text(sums, "DuePayableAmount"), "totals.due"),
+			vat_accounting=findings.number(text(accounting), "totals.vat_accounting")
+			if accounting is not None
+			else None,
+			vat_accounting_currency=attribute(accounting, "currencyID") if accounting is not None else "",
 		),
 		payment=_payment(settlement, findings),
 		notes=tuple(

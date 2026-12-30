@@ -89,7 +89,7 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 - jeden Code eines Zahlungsmittels; jedes Empfängerkonto, das ein Zahlungsmittel nennt, auch eines nur mit BIC (`Payment.accounts`), und die mit IBAN oder anderer Kontonummer (`Payment.credit_transfers`); Mandat, Gläubiger-Identifikationsnummer und belastetes Konto und die Lastschrift, die sie ergeben (`Payment.direct_debit`);
 - die Skonti: die strukturierten Bedingungen (`ApplicableTradePaymentDiscountTerms`) oder, ohne sie, die Zeilen `#SKONTO#TAGE=…#PROZENT=…#BASISBETRAG=…#` der Zahlungsbedingungen, mit Dezimalpunkt oder -komma; `Payment.terms` sind die Zahlungsbedingungen ohne diese Zeilen, `Payment.terms_text` die Zahlungsbedingungen wie geschrieben.
 
-Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; eine Uhrzeit oder Zone hinter dem Datum wird übergangen.
+Ein Datum wird gelesen, wenn sein Format 102 (JJJJMMTT) ist oder es keines hat; eine Uhrzeit oder Zone hinter dem Datum wird übergangen, und ein Datum in einem anderen Format oder eines, das kein gültiges Datum ist, ist der Befund `unreadable_date`. Von zwei `TaxTotalAmount` (eine Rechnung, deren Umsatzsteuer auch in der Buchungswährung angegeben ist) ist das, dessen `currencyID` der `InvoiceCurrencyCode` ist, die Umsatzsteuer gesamt (BT-110), das andere `Totals.vat_accounting` mit seiner Währung (BT-111, BT-6); der Standard schreibt keine Reihenfolge vor.
 
 ## Ein weiteres Format
 
