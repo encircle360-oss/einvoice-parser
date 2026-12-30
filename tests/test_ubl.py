@@ -447,7 +447,7 @@ class SilentDropTest(TestCase):
 		)
 		result = reading(content)
 		self.assertEqual(
-			[(finding.code, finding.where, finding.value) for finding in result.findings],
+			sorted((finding.code, finding.where, finding.value) for finding in result.findings),
 			[
 				("invalid_country", "seller.address.country", "DEU"),
 				("unreadable_date", "issue_date", "2027-02-30"),

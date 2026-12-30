@@ -96,12 +96,13 @@ A date is read when its format is 102 (YYYYMMDD) or when it has no format; a tim
 `einvoice_parser/formats/ubl.py` reads OASIS UBL 2.1 Invoice and CreditNote by the paths of the syntax binding of EN 16931, into the same model and with the same detail as CII. What differs:
 
 - the name of a party is its registration name, else its trade name; the trade name is kept apart when it differs;
-- a PartyIdentification of the scheme `SEPA` (in any case) is no identifier of the party: the first one that is not empty is the creditor identifier of the payment;
+- a PartyIdentification of the scheme `SEPA` (in any case) is no identifier of the party: the first one that is not empty, of the PayeeParty and then of the seller, is the creditor identifier of the payment (BT-90; Peppol BIS Billing 3.0 places it in either, see [PayeeParty](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-PayeeParty/cac-PartyIdentification/cbc-ID/) and [AccountingSupplierParty](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-AccountingSupplierParty/cac-Party/cac-PartyIdentification/cbc-ID/));
+- the project reference (BT-11) is ProjectReference, and in a credit note, which has none, the AdditionalDocumentReference whose DocumentTypeCode is `50` ([Peppol BIS Billing 3.0, credit note](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-creditnote/cac-AdditionalDocumentReference/cbc-DocumentTypeCode/));
 - the VAT identifier is the first CompanyID of the tax scheme `VAT` that is not empty, the tax number the first of any other named scheme, so that an empty later entry cannot blank a value;
 - the address lines are StreetName, AdditionalStreetName and AddressLine; the party delivered to is the name of the DeliveryParty with the address of the DeliveryLocation;
 - an account is an IBAN when its number has the shape of one, else another account number; every PayeeFinancialAccount is listed, also one without a number, and the bank name is read;
 - the payment reference, the mandate and the debited account are the first of all payment means that are given; the due date is DueDate, else the first PaymentDueDate of a means;
-- the VAT total is the one of the first TaxTotal; a second TaxTotal in the accounting currency is not the VAT.
+- of two TaxTotal (an invoice whose VAT is also stated in the accounting currency), the one whose TaxAmount is in the DocumentCurrencyCode, else the one with the subtotals, is the VAT total (BT-110); the other is `Totals.vat_accounting` with its currency (BT-111, BT-6). The standard prescribes no order.
 
 ## A further format
 

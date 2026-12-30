@@ -37,6 +37,9 @@ CREDIT_NOTE = "{urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2}Credit
 SEPA = "SEPA"
 """The scheme of a PartyIdentification that is the SEPA creditor identifier, not an identifier of the party."""
 VAT = "VAT"
+PROJECT = "50"
+"""The document type code of an AdditionalDocumentReference that is the project reference (BT-11) of a credit
+note, which has no ProjectReference."""
 
 
 def _address(node: ET.Element) -> Address:
@@ -153,6 +156,24 @@ def _vat(node: ET.Element, findings: Findings, where: str) -> VatRow:
 	)
 
 
+def _tax_totals(totals: list[ET.Element], currency: str) -> tuple[ET.Element, ET.Element | None]:
+	"""The TaxTotal in the currency of the document (BT-110) and the one in the accounting currency (BT-111), when
+	the document gives two. EN 16931 prescribes no order: the one whose TaxAmount is in the currency of the
+	document is BT-110, else the one with the subtotals, else the first."""
+	if not totals:
+		return EMPTY, None
+	own = next(
+		(
+			item
+			for item in totals
+			if currency and attribute(find(item, "TaxAmount"), "currencyID") == currency
+		),
+		next((item for item in totals if find(item, "TaxSubtotal") is not EMPTY), totals[0]),
+	)
+	other = next((item for item in totals if item is not own), None)
+	return own, other
+
+
 def _account(node: ET.Element) -> Account:
 	number = text(node, "ID")
 	iban = is_iban(number)
@@ -188,7 +209,10 @@ def _payment(root: ET.Element, findings: Findings) -> Payment:
 		creditor_id=first(
 			[
 				text(item, "ID")
-				for item in all_of(root, "AccountingSupplierParty", "Party", "PartyIdentification")
+				for item in (
+					*all_of(root, "PayeeParty", "PartyIdentification"),
+					*all_of(root, "AccountingSupplierParty", "Party", "PartyIdentification"),
+				)
 				if attribute(find(item, "ID"), "schemeID").upper() == SEPA
 			]
 		),
@@ -205,6 +229,7 @@ def read(root: ET.Element, findings: Findings) -> tuple[Document, str]:
 	order = find(root, "OrderReference")
 	totals = find(root, "LegalMonetaryTotal")
 	payee = _party(find(root, "PayeeParty"), findings, "payee")
+	own, accounting = _tax_totals(all_of(root, "TaxTotal"), text(root, "DocumentCurrencyCode"))
 	data = Document(
 		type_code=text(root, "CreditNoteTypeCode" if credit_note else "InvoiceTypeCode"),
 		number=text(root, "ID"),
@@ -214,7 +239,14 @@ def read(root: ET.Element, findings: Findings) -> tuple[Document, str]:
 		order_reference=text(order, "ID"),
 		sales_order_reference=text(order, "SalesOrderID"),
 		contract_reference=text(root, "ContractDocumentReference", "ID"),
-		project_reference=text(root, "ProjectReference", "ID"),
+		project_reference=text(root, "ProjectReference", "ID")
+		or first(
+			[
+				text(item, "ID")
+				for item in all_of(root, "AdditionalDocumentReference")
+				if text(item, "DocumentTypeCode") == PROJECT
+			]
+		),
 		preceding=tuple(
 			Preceding(text(item, "ID"), findings.date(text(item, "IssueDate"), f"preceding[{index}].date"))
 			for index, item in enumerate(all_of(root, "BillingReference", "InvoiceDocumentReference"))
@@ -243,11 +275,17 @@ def read(root: ET.Element, findings: Findings) -> tuple[Document, str]:
 			allowances=findings.number(text(totals, "AllowanceTotalAmount"), "totals.allowances"),
 			charges=findings.number(text(totals, "ChargeTotalAmount"), "totals.charges"),
 			net=findings.number(text(totals, "TaxExclusiveAmount"), "totals.net"),
-			vat=findings.number(text(root, "TaxTotal", "TaxAmount"), "totals.vat"),
+			vat=findings.number(text(own, "TaxAmount"), "totals.vat"),
 			gross=findings.number(text(totals, "TaxInclusiveAmount"), "totals.gross"),
 			prepaid=findings.number(text(totals, "PrepaidAmount"), "totals.prepaid"),
 			rounding=findings.number(text(totals, "PayableRoundingAmount"), "totals.rounding"),
 			due=findings.number(text(totals, "PayableAmount"), "totals.due"),
+			vat_accounting=findings.number(text(accounting, "TaxAmount"), "totals.vat_accounting")
+			if accounting is not None
+			else None,
+			vat_accounting_currency=attribute(find(accounting, "TaxAmount"), "currencyID")
+			if accounting is not None
+			else "",
 		),
 		payment=_payment(root, findings),
 		notes=tuple(note for item in all_of(root, "Note") if (note := collapse(item.text))),
