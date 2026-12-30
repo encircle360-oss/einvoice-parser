@@ -18,7 +18,7 @@ Part of [ERP-Germany](https://github.com/encircle360-oss/erp-germany), the free 
 
 </div>
 
-> **Status: in development.** The library is being built in its first pull requests; nothing is released yet. [More on the status](#status)
+> **Status: in development, no release yet.** The interface and the data model may still change before the first release. [More on the status](#status)
 
 ## What it does
 
@@ -30,7 +30,7 @@ The name of the library names no standard on purpose: each format is a module of
 
 ## Status
 
-In development. What exists: the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name, and the reading of UN/CEFACT CII. UBL, the PDF extraction and the views for the two apps come in the next pull requests. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
+In development, with no release yet. There is the interface `read` with its stable reason codes and findings, the data model, the hardened XML parsing, and the registry of formats, in which ZUGFeRD 1.0 is recognised and refused by name, and the reading of UN/CEFACT CII. The package is covered by its tests to 100 % of lines and branches and checked with ruff and mypy in strict mode.
 
 ## Requirements
 
@@ -58,7 +58,7 @@ else:
 	print(result.document.number, result.document.totals.gross)
 ```
 
-What `read` answers, every reason code and every finding are described under [Interface](docs/en/interface.md).
+What `read` answers, every reason code and every finding are described under [Interface](docs/en/interface.md). The stable surface of the library is what `einvoice_parser.__all__` names, together with `einvoice_parser.formats` for registering a format; modules whose names start with an underscore are internal and may change at any time.
 
 ## Supported formats and profiles
 

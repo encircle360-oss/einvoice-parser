@@ -11,7 +11,7 @@ This page describes what a consumer of the library calls and what it gets back. 
 - a `Reading`: the `document` (a `Document`), its `format`, its `container` (`"xml"`), the `attachment` it was read from (`""` for an XML file) and its `findings`;
 - a `Refusal`: a `reason` (a `Reason`) and what was `found` instead.
 
-It never raises on its input, whatever it is, and it touches neither the network nor the file system.
+It never raises, whatever its input: what the library does not foresee is a refusal `internal_error` that names the error. It touches neither the network nor the file system. The stable surface is what `einvoice_parser.__all__` names and `einvoice_parser.formats`; modules whose names start with an underscore are internal.
 
 ```python
 import einvoice_parser
@@ -33,12 +33,14 @@ A refusal means there is no document to read. The values of `Reason` are stable;
 
 | Reason | When | `found` |
 |---|---|---|
-| `too_large` | more than `MAX_BYTES` (10 MiB), or not `bytes` or `bytearray` at all | the size, or the type |
-| `not_xml` | no well-formed XML | the error of the parser |
+| `not_bytes` | not `bytes` or `bytearray` | the type |
+| `too_large` | more than `MAX_BYTES` (10 MiB), or XML with more than `MAX_ELEMENTS` (500,000) elements | the size, or the limit |
+| `not_xml` | no well-formed XML, or XML in a declared encoding the parser cannot read (a multi-byte encoding such as Shift JIS, a codec that is no text encoding, an unknown name) | the error of the parser |
 | `doctype` | an XML document with a DOCTYPE | the name the DOCTYPE declares |
 | `too_deep` | elements nested deeper than `MAX_DEPTH` (256) | the limit |
 | `not_an_einvoice` | well-formed XML whose root no registered format knows | the root as `{namespace}name` |
 | `unsupported_format` | a format the library recognises but does not read | the format and its root |
+| `internal_error` | the library failed in a way it does not foresee; please report it with an invented document | the error |
 
 The root is recognised by its full namespace, not by its local name alone: `<Invoice xmlns="urn:example:other"/>` is no e-invoice.
 
@@ -49,9 +51,12 @@ A reading may carry findings: what keeps its data from being complete. The data 
 | Code | When |
 |---|---|
 | `incomplete` | the document has neither a number nor a gross amount |
-| `unreadable_amount` | an amount, quantity or rate is no finite decimal number, or has more than 40 places before or after its point |
+| `unreadable_amount` | an amount, quantity or rate is no decimal as xs:decimal writes it (an optional sign, ASCII digits, an optional point with digits: no exponent, no decimal comma, no digit separator, no other digits), or has more than 40 digits before or after its point |
 | `too_many_lines` | more than `MAX_LINES` (1,000) lines; all of them are read |
 | `reduced_profile` | the document declares a profile below EN 16931 (MINIMUM or BASIC WL) |
+| `unreadable_date` | a date is no valid date (such as `20270230`), or a CII date has a format other than 102 |
+| `invalid_country` | a country is no code of two letters; `Address.country` is `""`, `Address.country_text` keeps what the document says |
+| `skipped_embedded_file` | an embedded XML of a PDF ranked before the one read was passed over because it is too large |
 
 ## The data
 
@@ -59,7 +64,19 @@ A reading may carry findings: what keeps its data from being complete. The data 
 
 ## Format and profile
 
-`Reading.format` says what the document is: its `syntax`, the local name of its `root`, the `specification` identifier it declares and the `profile` the library recognises in it (`en16931`, `xrechnung`, `xrechnung-extension`, `peppol-bis-billing-3`, `basic`, `extended`, `basic-wl`, `minimum`, or `""` for one it does not know). Every profile is read the same way.
+`Reading.format` says what the document is: its `syntax` (`Syntax.CII`, `Syntax.UBL`), the local name of its `root`, the `specification` identifier it declares, as written, and the `profile` that identifier names (a `Profile`, values stable). The profile is looked up in an exact table; every profile is read the same way.
+
+| Profile | Specification identifier |
+|---|---|
+| `en16931` | `urn:cen.eu:en16931:2017`; the early Factur-X form `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931` |
+| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic` |
+| `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
+| `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
+| `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<major>.<minor>` |
+| `xrechnung-extension` | the XRechnung identifier followed by `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<major>.<minor>` |
+| `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
+| `unknown` | any other identifier, which stays in `specification` as written |
 
 ## CII
 
@@ -80,4 +97,4 @@ Each format is a module of `einvoice_parser/formats/` with a `FormatModule` name
 
 ## Safety
 
-XML is parsed with expat from the standard library. A DOCTYPE is refused as soon as it starts, so no entity, internal or external, is ever declared, expanded or fetched; every encoding expat knows is parsed, so a DOCTYPE in UTF-16 is refused as well.
+XML is parsed with expat from the standard library. A DOCTYPE is refused as soon as it starts, so no entity, internal or external, is ever declared, expanded or fetched; every encoding expat reads is parsed, so a DOCTYPE in UTF-16 is refused as well. Elements are looked up through an index of each element's children, built once, so that a document with very many children takes no longer than its size. The regular expressions of the library are anchored and have no nested repetition, and the payment terms are split by hand, so that no input makes them take more than linear time.

@@ -11,7 +11,7 @@ Diese Seite beschreibt, was ein Nutzer der Bibliothek aufruft und was er zurück
 - einer `Reading` (Lesung): das `document` (ein `Document`), sein `format`, sein `container` (`"xml"`), die `attachment`, aus der es gelesen wurde (`""` bei einer XML-Datei), und seine `findings` (Befunde);
 - einer `Refusal` (Ablehnung): ein `reason` (ein `Reason`) und was stattdessen gefunden wurde (`found`).
 
-Es wirft bei keiner Eingabe eine Ausnahme, was immer sie ist, und greift weder auf das Netz noch auf das Dateisystem zu.
+Es wirft keine Ausnahme, was immer die Eingabe ist: was die Bibliothek nicht vorhersieht, ist eine Ablehnung `internal_error`, die den Fehler nennt. Es greift weder auf das Netz noch auf das Dateisystem zu. Die feste Oberfläche ist, was `einvoice_parser.__all__` nennt, und `einvoice_parser.formats`; Module, deren Namen mit einem Unterstrich beginnen, sind intern.
 
 ```python
 import einvoice_parser
@@ -33,12 +33,14 @@ Eine Ablehnung heißt, dass es kein Dokument zu lesen gibt. Die Werte von `Reaso
 
 | Grund | Wann | `found` |
 |---|---|---|
-| `too_large` | mehr als `MAX_BYTES` (10 MiB), oder gar nicht `bytes` oder `bytearray` | die Größe oder der Typ |
-| `not_xml` | kein wohlgeformtes XML | der Fehler des Parsers |
+| `not_bytes` | nicht `bytes` oder `bytearray` | der Typ |
+| `too_large` | mehr als `MAX_BYTES` (10 MiB), oder XML mit mehr als `MAX_ELEMENTS` (500.000) Elementen | die Größe oder die Grenze |
+| `not_xml` | kein wohlgeformtes XML, oder XML in einer erklärten Kodierung, die der Parser nicht liest (eine Mehrbyte-Kodierung wie Shift JIS, ein Codec, der keine Textkodierung ist, ein unbekannter Name) | der Fehler des Parsers |
 | `doctype` | ein XML-Dokument mit DOCTYPE | der Name, den die DOCTYPE erklärt |
 | `too_deep` | Elemente tiefer verschachtelt als `MAX_DEPTH` (256) | die Grenze |
 | `not_an_einvoice` | wohlgeformtes XML, dessen Wurzel kein registriertes Format kennt | die Wurzel als `{Namensraum}Name` |
 | `unsupported_format` | ein Format, das die Bibliothek erkennt, aber nicht liest | das Format und seine Wurzel |
+| `internal_error` | die Bibliothek ist auf eine Weise gescheitert, die sie nicht vorhersieht; bitte mit einem erfundenen Dokument melden | der Fehler |
 
 Die Wurzel wird an ihrem vollen Namensraum erkannt, nicht allein an ihrem lokalen Namen: `<Invoice xmlns="urn:example:other"/>` ist keine E-Rechnung.
 
@@ -49,9 +51,12 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 | Code | Wann |
 |---|---|
 | `incomplete` | das Dokument hat weder eine Nummer noch einen Bruttobetrag |
-| `unreadable_amount` | ein Betrag, eine Menge oder ein Satz ist keine endliche Dezimalzahl oder hat mehr als 40 Stellen vor oder nach dem Komma |
+| `unreadable_amount` | ein Betrag, eine Menge oder ein Satz ist keine Dezimalzahl, wie xs:decimal sie schreibt (ein mögliches Vorzeichen, ASCII-Ziffern, ein möglicher Punkt mit Ziffern: kein Exponent, kein Dezimalkomma, kein Zifferntrenner, keine anderen Ziffern), oder hat mehr als 40 Ziffern vor oder nach dem Punkt |
 | `too_many_lines` | mehr als `MAX_LINES` (1.000) Positionen; alle werden gelesen |
 | `reduced_profile` | das Dokument erklärt ein Profil unterhalb von EN 16931 (MINIMUM oder BASIC WL) |
+| `unreadable_date` | ein Datum ist kein gültiges Datum (etwa `20270230`), oder ein CII-Datum hat ein anderes Format als 102 |
+| `invalid_country` | ein Land ist kein Code aus zwei Buchstaben; `Address.country` ist `""`, `Address.country_text` behält, was das Dokument sagt |
+| `skipped_embedded_file` | ein eingebettetes XML einer PDF, das vor dem gelesenen kam, wurde übergangen, weil es zu groß ist |
 
 ## Die Daten
 
@@ -59,7 +64,19 @@ Eine Lesung kann Befunde tragen: was ihre Daten unvollständig macht. Die Daten 
 
 ## Format und Profil
 
-`Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt (`specification`), und das Profil, das die Bibliothek darin erkennt (`profile`: `en16931`, `xrechnung`, `xrechnung-extension`, `peppol-bis-billing-3`, `basic`, `extended`, `basic-wl`, `minimum` oder `""` für ein unbekanntes). Jedes Profil wird gleich gelesen.
+`Reading.format` sagt, was das Dokument ist: seine Syntax (`syntax`: `Syntax.CII`, `Syntax.UBL`), der lokale Name seiner Wurzel (`root`), die Spezifikationskennung, die es erklärt, wie geschrieben (`specification`), und das Profil, das diese Kennung nennt (`profile`, ein `Profile`, Werte fest). Das Profil wird in einer genauen Tabelle nachgeschlagen; jedes Profil wird gleich gelesen.
+
+| Profil | Spezifikationskennung |
+|---|---|
+| `en16931` | `urn:cen.eu:en16931:2017`; die frühe Form von Factur-X `urn:cen.eu:en16931:2017:compliant:factur-x.eu:1p0:en16931` |
+| `basic` | `urn:cen.eu:en16931:2017#compliant#urn:factur-x.eu:1p0:basic`, `urn:cen.eu:en16931:2017#compliant#urn:zugferd.de:2p0:basic` |
+| `extended` | `urn:cen.eu:en16931:2017#conformant#urn:factur-x.eu:1p0:extended`, `urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended` |
+| `basic-wl` | `urn:factur-x.eu:1p0:basicwl`, `urn:zugferd.de:2p0:basicwl` |
+| `minimum` | `urn:factur-x.eu:1p0:minimum`, `urn:zugferd.de:2p0:minimum` |
+| `xrechnung` | `urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_<Haupt>.<Neben>` |
+| `xrechnung-extension` | die Kennung von XRechnung, gefolgt von `#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_<Haupt>.<Neben>` |
+| `peppol-bis-billing-3` | `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0` |
+| `unknown` | jede andere Kennung, die wie geschrieben in `specification` bleibt |
 
 ## CII
 
@@ -80,4 +97,4 @@ Jedes Format ist ein Modul in `einvoice_parser/formats/` mit einem `FormatModule
 
 ## Sicherheit
 
-XML liest expat aus der Standardbibliothek. Eine DOCTYPE wird abgelehnt, sobald sie beginnt, sodass keine Entität, weder interne noch externe, je erklärt, aufgelöst oder geladen wird; jede Kodierung, die expat kennt, wird gelesen, sodass auch eine DOCTYPE in UTF-16 abgelehnt wird.
+XML liest expat aus der Standardbibliothek. Eine DOCTYPE wird abgelehnt, sobald sie beginnt, sodass keine Entität, weder interne noch externe, je erklärt, aufgelöst oder geladen wird; jede Kodierung, die expat liest, wird gelesen, sodass auch eine DOCTYPE in UTF-16 abgelehnt wird. Elemente werden über ein Verzeichnis der Kinder jedes Elements gesucht, das einmal gebaut wird, sodass ein Dokument mit sehr vielen Kindern nicht länger dauert als seine Größe. Die regulären Ausdrücke der Bibliothek sind verankert und ohne geschachtelte Wiederholung, und die Zahlungsbedingungen werden von Hand zerlegt, sodass keine Eingabe sie mehr als lineare Zeit kosten lässt.
