@@ -18,7 +18,7 @@ Bestandteil von [ERP-Germany](https://github.com/encircle360-oss/erp-germany), d
 
 </div>
 
-> **Stand: in Entwicklung.** Die Bibliothek entsteht in ihren ersten Pull Requests; es gibt noch kein Release. [Mehr zum Stand](#stand)
+> **Stand: in Entwicklung, noch kein Release.** Die Schnittstelle und das Datenmodell können sich vor dem ersten Release noch ändern. [Mehr zum Stand](#stand)
 
 ## Was es macht
 
@@ -30,7 +30,7 @@ Der Name der Bibliothek nennt mit Absicht keinen Standard: Jedes Format ist ein 
 
 ## Stand
 
-In Entwicklung. Was es gibt: die Schnittstelle `read` mit ihren festen Gründen und Befunden, das Datenmodell, das gehärtete Lesen von XML das Verzeichnis der Formate, in dem ZUGFeRD 1.0 erkannt und mit Namen abgelehnt wird, und das Lesen von UN/CEFACT CII und OASIS UBL. Das Auslesen aus PDFs und die Sichten für die beiden Apps kommen in den nächsten Pull Requests. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
+In Entwicklung, noch ohne Release. Es gibt die Schnittstelle `read` mit ihren festen Gründen und Befunden, das Datenmodell, das gehärtete Lesen von XML und das Verzeichnis der Formate, in dem ZUGFeRD 1.0 erkannt und mit Namen abgelehnt wird, und das Lesen von UN/CEFACT CII. Das Paket ist durch seine Tests zu 100 % der Zeilen und Zweige abgedeckt und mit ruff und mypy im strengen Modus geprüft.
 
 ## Voraussetzungen
 
@@ -58,7 +58,7 @@ else:
 	print(result.document.number, result.document.totals.gross)
 ```
 
-Was `read` antwortet, jeder Grund und jeder Befund steht unter [Schnittstelle](docs/de/interface.md).
+Was `read` antwortet, jeder Grund und jeder Befund steht unter [Schnittstelle](docs/de/interface.md). Die feste Oberfläche der Bibliothek ist, was `einvoice_parser.__all__` nennt, dazu `einvoice_parser.formats` zum Registrieren eines Formats; Module, deren Namen mit einem Unterstrich beginnen, sind intern und können sich jederzeit ändern.
 
 ## Unterstützte Formate und Profile
 

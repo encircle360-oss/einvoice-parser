@@ -4,6 +4,18 @@ binding of EN 16931; every profile is read the same way."""
 
 import xml.etree.ElementTree as ET
 
+from einvoice_parser._tree import (
+	EMPTY,
+	Findings,
+	all_of,
+	attribute,
+	block,
+	collapse,
+	find,
+	first,
+	payment_terms,
+	text,
+)
 from einvoice_parser.formats.base import FormatModule
 from einvoice_parser.model import (
 	Account,
@@ -20,19 +32,6 @@ from einvoice_parser.model import (
 	Totals,
 	VatRow,
 )
-from einvoice_parser.tree import (
-	EMPTY,
-	Findings,
-	all_of,
-	attribute,
-	block,
-	cii_date,
-	collapse,
-	find,
-	first,
-	payment_terms,
-	text,
-)
 
 NAMESPACE = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100"
 ROOT = "{" + NAMESPACE + "}CrossIndustryInvoice"
@@ -40,7 +39,7 @@ VAT_TYPES = ("", "VAT")
 """The tax type codes of a row of the VAT breakdown; a row of another tax is no VAT and is left out."""
 
 
-def _party(node: ET.Element) -> Party | None:
+def _party(node: ET.Element, findings: Findings, where: str) -> Party | None:
 	if node is EMPTY:
 		return None
 	legal = find(node, "SpecifiedLegalOrganization")
@@ -68,13 +67,16 @@ def _party(node: ET.Element) -> Party | None:
 		else None,
 		vat_id=vat_id,
 		tax_number=tax_number,
-		address=Address(
-			line_one=text(address, "LineOne"),
-			line_two=text(address, "LineTwo"),
-			line_three=text(address, "LineThree"),
-			postcode=text(address, "PostcodeCode"),
-			city=text(address, "CityName"),
-			country_text=text(address, "CountryID"),
+		address=findings.address(
+			Address(
+				line_one=text(address, "LineOne"),
+				line_two=text(address, "LineTwo"),
+				line_three=text(address, "LineThree"),
+				postcode=text(address, "PostcodeCode"),
+				city=text(address, "CityName"),
+				country_text=text(address, "CountryID"),
+			),
+			f"{where}.address",
 		),
 		contact=Contact(
 			person=text(contact, "PersonName"),
@@ -128,8 +130,8 @@ def _line(node: ET.Element, findings: Findings, where: str) -> Line:
 			_adjustment(item, findings, f"{where}.adjustments[{index}]")
 			for index, item in enumerate(all_of(settlement, "SpecifiedTradeAllowanceCharge"))
 		),
-		period_start=cii_date(period, "StartDateTime"),
-		period_end=cii_date(period, "EndDateTime"),
+		period_start=findings.cii_date(period, "StartDateTime", where=f"{where}.period_start"),
+		period_end=findings.cii_date(period, "EndDateTime", where=f"{where}.period_end"),
 		order_line_reference=text(agreement, "BuyerOrderReferencedDocument", "LineID"),
 	)
 
@@ -143,6 +145,17 @@ def _vat(node: ET.Element, findings: Findings, where: str) -> VatRow:
 		exemption_reason=text(node, "ExemptionReason"),
 		exemption_code=text(node, "ExemptionReasonCode"),
 	)
+
+
+def _vat_totals(totals: list[ET.Element], currency: str) -> tuple[ET.Element, ET.Element | None]:
+	"""The VAT total in the currency of the document (BT-110) and the one in the accounting currency (BT-111), when
+	the document gives two. EN 16931 prescribes no order: the one whose currencyID is the currency of the document
+	is BT-110, else the first."""
+	if not totals:
+		return EMPTY, None
+	own = next((item for item in totals if attribute(item, "currencyID") == currency), totals[0])
+	other = next((item for item in totals if item is not own), None)
+	return own, other
 
 
 def _account(node: ET.Element) -> Account | None:
@@ -167,7 +180,7 @@ def _discount(node: ET.Element, findings: Findings, where: str) -> DiscountTerm:
 		percent=findings.number(text(node, "CalculationPercent"), f"{where}.percent"),
 		base_amount=findings.number(text(node, "BasisAmount"), f"{where}.base_amount"),
 		amount=findings.number(text(node, "ActualDiscountAmount"), f"{where}.amount"),
-		until=cii_date(node, "BasisDateTime"),
+		until=findings.cii_date(node, "BasisDateTime", where=f"{where}.until"),
 	)
 
 
@@ -186,7 +199,7 @@ def _payment(settlement: ET.Element, findings: Findings) -> Payment:
 		reference=text(settlement, "PaymentReference"),
 		terms=remaining,
 		terms_text=written,
-		due_date=cii_date(terms, "DueDateDateTime"),
+		due_date=findings.cii_date(terms, "DueDateDateTime", where="payment.due_date"),
 		accounts=tuple(account for item in means if (account := _account(item)) is not None),
 		mandate=text(terms, "DirectDebitMandateID"),
 		creditor_id=text(settlement, "CreditorReferenceID"),
@@ -203,12 +216,15 @@ def read(root: ET.Element, findings: Findings) -> tuple[Document, str]:
 	settlement = find(trade, "ApplicableHeaderTradeSettlement")
 	period = find(settlement, "BillingSpecifiedPeriod")
 	sums = find(settlement, "SpecifiedTradeSettlementHeaderMonetarySummation")
-	payee = _party(find(settlement, "PayeeTradeParty"))
+	payee = _party(find(settlement, "PayeeTradeParty"), findings, "payee")
+	vat_total, accounting = _vat_totals(
+		all_of(sums, "TaxTotalAmount"), text(settlement, "InvoiceCurrencyCode")
+	)
 
 	data = Document(
 		type_code=text(document, "TypeCode"),
 		number=text(document, "ID"),
-		issue_date=cii_date(document, "IssueDateTime"),
+		issue_date=findings.cii_date(document, "IssueDateTime", where="issue_date"),
 		currency=text(settlement, "InvoiceCurrencyCode"),
 		buyer_reference=text(agreement, "BuyerReference"),
 		order_reference=text(agreement, "BuyerOrderReferencedDocument", "IssuerAssignedID"),
@@ -216,16 +232,21 @@ def read(root: ET.Element, findings: Findings) -> tuple[Document, str]:
 		contract_reference=text(agreement, "ContractReferencedDocument", "IssuerAssignedID"),
 		project_reference=text(agreement, "SpecifiedProcuringProject", "ID"),
 		preceding=tuple(
-			Preceding(text(item, "IssuerAssignedID"), cii_date(item, "FormattedIssueDateTime"))
-			for item in all_of(settlement, "InvoiceReferencedDocument")
+			Preceding(
+				text(item, "IssuerAssignedID"),
+				findings.cii_date(item, "FormattedIssueDateTime", where=f"preceding[{index}].date"),
+			)
+			for index, item in enumerate(all_of(settlement, "InvoiceReferencedDocument"))
 		),
-		delivery_date=cii_date(delivery, "ActualDeliverySupplyChainEvent", "OccurrenceDateTime"),
-		period_start=cii_date(period, "StartDateTime"),
-		period_end=cii_date(period, "EndDateTime"),
-		seller=_party(find(agreement, "SellerTradeParty")),
-		buyer=_party(find(agreement, "BuyerTradeParty")),
+		delivery_date=findings.cii_date(
+			delivery, "ActualDeliverySupplyChainEvent", "OccurrenceDateTime", where="delivery_date"
+		),
+		period_start=findings.cii_date(period, "StartDateTime", where="period_start"),
+		period_end=findings.cii_date(period, "EndDateTime", where="period_end"),
+		seller=_party(find(agreement, "SellerTradeParty"), findings, "seller"),
+		buyer=_party(find(agreement, "BuyerTradeParty"), findings, "buyer"),
 		payee=payee if payee and (payee.name or payee.identifiers or payee.legal_registration) else None,
-		delivery=_party(find(delivery, "ShipToTradeParty")),
+		delivery=_party(find(delivery, "ShipToTradeParty"), findings, "delivery"),
 		lines=tuple(
 			_line(item, findings, f"lines[{index}]")
 			for index, item in enumerate(all_of(trade, "IncludedSupplyChainTradeLineItem"))
@@ -247,11 +268,15 @@ def read(root: ET.Element, findings: Findings) -> tuple[Document, str]:
 			allowances=findings.number(text(sums, "AllowanceTotalAmount"), "totals.allowances"),
 			charges=findings.number(text(sums, "ChargeTotalAmount"), "totals.charges"),
 			net=findings.number(text(sums, "TaxBasisTotalAmount"), "totals.net"),
-			vat=findings.number(text(sums, "TaxTotalAmount"), "totals.vat"),
+			vat=findings.number(text(vat_total), "totals.vat"),
 			gross=findings.number(text(sums, "GrandTotalAmount"), "totals.gross"),
 			prepaid=findings.number(text(sums, "TotalPrepaidAmount"), "totals.prepaid"),
 			rounding=findings.number(text(sums, "RoundingAmount"), "totals.rounding"),
 			due=findings.number(text(sums, "DuePayableAmount"), "totals.due"),
+			vat_accounting=findings.number(text(accounting), "totals.vat_accounting")
+			if accounting is not None
+			else None,
+			vat_accounting_currency=attribute(accounting, "currencyID") if accounting is not None else "",
 		),
 		payment=_payment(settlement, findings),
 		notes=tuple(
