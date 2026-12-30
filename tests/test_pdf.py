@@ -226,15 +226,15 @@ class HostilePdfTest(TestCase):
 		self.assertEqual(reading(handmade.pdf(files)).document.number, "R-1")
 
 	def test_bombs_take_bounded_time_and_memory(self) -> None:
-		for files in (
+		for listing in (
 			"[('factur-x.xml', handmade.bomb(70))] * 10 + [('factur-x.xml', handmade.stream(handmade.invoice()))]",
 			"[(f'f{index}.xml', handmade.bomb(70)) for index in range(10)]",
 		):
-			with self.subTest(files=files[:40]):
+			with self.subTest(listing=listing[:40]):
 				seconds, mebibytes, answer = measured(
 					"import einvoice_parser\n"
 					"from tests.samples import handmade\n"
-					f"result = einvoice_parser.read(handmade.pdf({files}))\n"
+					f"result = einvoice_parser.read(handmade.pdf({listing}))\n"
 					"print(getattr(result, 'reason', 'read'))\n"
 				)
 				self.assertIn(answer, ("read", "too_large"))
