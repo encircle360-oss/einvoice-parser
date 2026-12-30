@@ -9,33 +9,47 @@ DOCUMENT_TYPES = {
 	"82": "Metered services invoice",
 	"83": "Credit note related to financial adjustments",
 	"84": "Debit note related to financial adjustments",
+	"102": "Tax notification",
+	"218": "Final payment request based on completion of work",
+	"219": "Payment request for completed units",
 	"261": "Self billed credit note",
 	"262": "Consolidated credit note - goods and services",
+	"295": "Price variation invoice",
 	"296": "Credit note for price variation",
 	"308": "Delcredere credit note",
 	"325": "Proforma invoice",
 	"326": "Partial invoice",
+	"331": "Commercial invoice which includes a packing list",
 	"380": "Commercial invoice",
 	"381": "Credit note",
+	"382": "Commission note",
 	"383": "Debit note",
 	"384": "Corrected invoice",
 	"386": "Prepayment invoice",
+	"388": "Tax invoice",
 	"389": "Self-billed invoice",
 	"393": "Factored invoice",
 	"395": "Consignment invoice",
 	"396": "Factored credit note",
+	"420": "Optical Character Reading (OCR) payment credit note",
+	"458": "Reversal of credit",
 	"532": "Forwarder's credit note",
+	"553": "Forwarder's invoice discrepancy report",
 	"575": "Insurer's invoice",
 	"623": "Forwarder's invoice",
 	"751": "Invoice information for accounting purposes",
 	"780": "Freight invoice",
+	"817": "Claim notification",
+	"870": "Consular invoice",
 	"875": "Partial construction invoice",
 	"876": "Partial final construction invoice",
 	"877": "Final construction invoice",
 }
-"""UNTDID 1001, document name code: the codes of invoices and credit notes."""
+"""UNTDID 1001, document name code: the invoice and credit note types of the code list of EN 16931 (as Peppol
+BIS Billing 3.0 publishes it), and the further types 261, 262, 296, 308, 325 and 751 of UNTDID 1001 that e-invoices
+carry."""
 
-CREDIT_NOTES = frozenset({"81", "83", "261", "262", "296", "308", "381", "396", "532"})
+CREDIT_NOTES = frozenset({"81", "83", "261", "262", "296", "308", "381", "396", "420", "458", "532"})
 """The document types of UNTDID 1001 that are credit notes."""
 
 VAT_CATEGORIES = {
@@ -74,7 +88,8 @@ PAYMENT_MEANS = {
 """UNTDID 4461, payment means code."""
 
 DEBIT_MEANS = frozenset({"49", "59"})
-"""The payment means of UNTDID 4461 that say the invoice is paid by direct debit."""
+"""The payment means of UNTDID 4461 that say the invoice is paid by direct debit, as EN 16931 ties the direct
+debit (BG-19) to them; 3 (automated clearing house debit) is no SEPA direct debit and is not one of them."""
 
 UNITS = {
 	"C62": "one",

@@ -123,7 +123,7 @@ Bytes are a PDF when their first 1,024 bytes hold the mark `%PDF-`, unless they 
 
 ## Code lists
 
-`einvoice_parser.codelists` holds the code lists the readers use, as far as they use them: `DOCUMENT_TYPES` (UNTDID 1001, with `CREDIT_NOTES`), `VAT_CATEGORIES` (UNTDID 5305), `PAYMENT_MEANS` (UNTDID 4461, with `DEBIT_MEANS`, the means of a direct debit that `Payment.direct_debit` uses), and `UNITS` and `unit_group` for the units of UN/ECE Recommendation 20 that all name one piece. Each code has the English name of its list. A document keeps every code raw, also one that is not in a table.
+`einvoice_parser.codelists` holds the code lists the readers use, as far as they use them: `DOCUMENT_TYPES` (the invoice and credit note types of UNTDID 1001 in the code list of EN 16931, as Peppol BIS Billing 3.0 publishes it, and a few further types e-invoices carry; with `CREDIT_NOTES`), `VAT_CATEGORIES` (UNTDID 5305), `PAYMENT_MEANS` (UNTDID 4461, with `DEBIT_MEANS`, the means 49 and 59 to which EN 16931 ties the direct debit and which `Payment.direct_debit` uses), and `UNITS` and `unit_group` for the units of UN/ECE Recommendation 20 that all name one piece. Each code has the English name of its list. A document keeps every code raw, also one that is not in a table.
 
 ## A further format
 
