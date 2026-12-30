@@ -24,7 +24,8 @@ PROFILES: dict[str, Profile] = {
 	"urn:cen.eu:en16931:2017#conformant#urn:zugferd.de:2p0:extended": Profile.EXTENDED,
 	"urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0": Profile.PEPPOL_BIS_BILLING_3,
 }
-# XRechnung from 2.3 on (urn:xeinkauf.de), and its versions 1.2 to 2.2 (urn:xoev-de), with their extensions.
+# XRechnung from 3.0 on (urn:xeinkauf.de), and its versions 1.2 to 2.3 (urn:xoev-de), with their extensions, as
+# the schematrons of KoSIT name them.
 _XRECHNUNG = re.compile(
 	r"urn:cen\.eu:en16931:2017#compliant#urn:(?:xeinkauf\.de:kosit|xoev-de:kosit:standard):xrechnung_[0-9]+\.[0-9]+"
 )
